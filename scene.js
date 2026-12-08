@@ -10,16 +10,41 @@ function radius(g,z,theta) {
   return D/2-Math.min(H,Math.max(0,d)/Math.tan(A*Math.PI/180));
 }
 function helicalGeometry(g,female,quality=144) {
-  const sides=quality,rows=Math.max(14,Math.min(quality===144?320:56,Math.ceil(g.length/(quality===144?.095:.22))));
+  const slices=Math.max(14,Math.min(quality===144?320:56,Math.ceil(g.length/(quality===144?.095:.22))));
+  const mark=g.alignmentMark ? alignmentMarks(g) : null;
+  const edge=mark&&(female||mark.maleEdge), edgeR=edge?mark[female?'female':'male']:0;
+  const angles=Array.from({length:quality},(_,i)=>i*TAU/quality);
+  const layers=Array.from({length:slices+1},(_,i)=>({z:i*g.length/slices,trim:false}));
+  if(edge) {
+    // Sample the open circular notch on both sides of +X. Duplicate the
+    // shoulder row to show the little floor instead of sloping it away.
+    const aMax=2*Math.asin(mark.diameter/(4*edgeR));
+    for(let i=1;i<=12;i++)angles.push(i*aMax/12,TAU-i*aMax/12);
+    angles.sort((a,b)=>a-b);
+    const shoulder=g.length-mark.depth;
+    const n=layers.findIndex(row=>row.z>=shoulder);
+    layers.splice(n,0,{z:shoulder,trim:false},{z:shoulder,trim:true});
+    for(let j=n+2;j<layers.length;j++)layers[j].trim=true;
+  }
+  const sides=angles.length, rows=layers.length-1;
+  function notchedRadius(r,a,trim,inner) {
+    if(!edge||!trim||(female?inner:!inner))return r;
+    const side=(mark.diameter/2)**2-(edgeR*Math.sin(a))**2;
+    if(Math.cos(a)<=0||side<0)return r;
+    const mid=edgeR*Math.cos(a),d=Math.sqrt(side);
+    if(mid-d>r||mid+d<r)return r;
+    return female?mid-d:mid+d;
+  }
   const pts=[],faces=[];
   const annular=female||g.bore>0;
   function surface(inner) {
     const base=pts.length/3;
     for(let j=0;j<=rows;j++){
-      const z=j*g.length/rows;
+      const {z,trim}=layers[j];
       for(let i=0;i<sides;i++){
-        const a=i*TAU/sides;
-        const r=female?(inner?leadRadius(g,radius(g,z,a)+g.clearance,z,true):g.diameter/2+g.clearance+g.wall):(inner?g.bore/2:leadRadius(g,radius(g,z,a),z,false));
+        const a=angles[i];
+        const originalR=female?(inner?leadRadius(g,radius(g,z,a)+g.clearance,z,true):g.diameter/2+g.clearance+g.wall):(inner?g.bore/2:leadRadius(g,radius(g,z,a),z,false));
+        const r=notchedRadius(originalR,a,trim,inner);
         pts.push(r*Math.cos(a),r*Math.sin(a),z);
       }
     }
@@ -30,7 +55,6 @@ function helicalGeometry(g,female,quality=144) {
     return base;
   }
   const outer=surface(false), inner=annular?surface(true):null;
-  const mark=g.alignmentMark ? alignmentMarks(g) : null;
   function markedCap(row,z) {
     const contour=[], bore=[], pocket=[], idx=[];
     const point=index => new T.Vector2(pts[3*index],pts[3*index+1]);
@@ -60,7 +84,7 @@ function helicalGeometry(g,female,quality=144) {
     }
   }
   for(const [z,row,isTop] of [[0,0,false],[g.length,rows,true]]){
-    if(isTop&&mark){markedCap(row,z);continue;}
+    if(isTop&&mark&&!edge){markedCap(row,z);continue;}
     const center=pts.length/3;
     if(!annular)pts.push(0,0,z);
     for(let i=0;i<sides;i++){

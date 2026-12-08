@@ -185,24 +185,42 @@ test('both lead-ins export actual conical faces and watertight STL',async()=>{
   }
 });
 
-test('optional index marks are recessed into both end faces on the same radial ray',async()=>{
-  const {alignmentMarks}=await import('./alignment-mark.js');
-  const source={...config,bore:12,maleChamfer:.8,femaleChamfer:1.25};
+test('adjustable index marks cut opposed edge notches in the same radial direction',async()=>{
+  const {alignmentMarks,markPocketArea}=await import('./alignment-mark.js');
+  const source={...config,diameter:59,pitch:3,depth:.8,bore:55,clearance:.5,wall:1,length:6};
   const legacy=deriveCad(source);
-  const g=deriveCad({...source,alignmentMark:true});
-  assert.throws(()=>deriveCad({...config,wall:.5,alignmentMark:true}),/端面太窄/);
+  const g=deriveCad({...source,alignmentMark:true,alignmentMarkDiameter:1.2});
+  assert.throws(()=>deriveCad({...source,alignmentMark:true,alignmentMarkDiameter:1.6}),/直径/);
+  assert.throws(()=>deriveCad({...source,wall:.5,alignmentMark:true}),/端面太窄/);
   const mark=alignmentMarks(g);
-  const expected=Math.PI*(mark.diameter/2)**2*mark.depth;
+  assert.equal(mark.diameter,1.2);
+  assert.equal(mark.male,27.5);
+  assert.equal(mark.female,31);
   for(const name of ['male','female']) {
     const b=buildSolid(legacy,name), a=buildSolid(g,name);
+    const expected=markPocketArea(mark,name)*mark.depth;
     assert.ok(Math.abs(measureVolume(b)-measureVolume(a)-expected)<.003);
     const floor=a.faces.find(f=>f.geomType==='PLANE' && Math.abs(f.center.z-(g.length-mark.depth))<1e-5);
-    assert.ok(floor,'end-face recess floor exists');
-    assert.ok(Math.abs(floor.center.x-mark[name])<1e-5 && Math.abs(floor.center.y)<1e-5,'mark center lies on +X ray');
-    assert.match(await a.blobSTEP().text(),/MANIFOLD_SOLID_BREP/);
+    assert.ok(floor,'end-face notch floor exists');
+    assert.ok(Math.abs(floor.center.y)<1e-5,'notch bisector lies on +X ray');
+    assert.ok(name==='male'?floor.center.x>mark.male:floor.center.x<mark.female);
+    const step=await a.blobSTEP().text();
+    assert.match(step,/MANIFOLD_SOLID_BREP/);
+    const restored=await importSTEP(new Blob([step]));
+    assert.ok(Math.abs(measureVolume(restored)-measureVolume(a))<.03);
     const mesh=meshInfo(await a.blobSTL({binary:true,tolerance:.025,angularTolerance:.18}).arrayBuffer());
     assert.ok(Math.abs(mesh.zMax-g.length)<.002);
     assert.equal(mesh.axisHits,0);
-    b.delete();a.delete();
+    b.delete();a.delete();restored.delete();
   }
+});
+test('solid male uses a top face dot and does not cut the teeth',async()=>{
+  const {alignmentMarks,markPocketArea}=await import('./alignment-mark.js');
+  const g=deriveCad({...config,alignmentMark:true,alignmentMarkDiameter:2});
+  const mark=alignmentMarks(g);
+  assert.equal(mark.maleEdge,false);
+  const s=buildSolid(g,'male');
+  const nominal=g.length*profileArea(g,0);
+  assert.ok(Math.abs(nominal-measureVolume(s)-markPocketArea(mark,'male')*mark.depth)<.03);
+  s.delete();
 });

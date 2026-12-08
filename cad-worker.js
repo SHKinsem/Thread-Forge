@@ -2,7 +2,7 @@ import {
   assembleWire, cast, draw, genericSweep, getOC, makeBSplineApproximation,
   makeCylinder, makeHelix, makeLine, makeThreePointArc, measureVolume, setOC,
 } from 'replicad';
-import { alignmentMarks, markError } from './alignment-mark.js';
+import { alignmentMarks, markError, markPocketArea } from './alignment-mark.js';
 import { chamferError } from './chamfer.js';
 import openCascade from 'replicad-opencascadejs/src/replicad_single.js';
 
@@ -146,7 +146,7 @@ function cutAlignmentMark(solid,g,piece) {
   try {
     cut=solid.cut(cutter);
     const out=oneValidSolid(cut);
-    const expected=Math.PI*r*r*marks.depth;
+    const expected=markPocketArea(marks,piece)*marks.depth;
     if (Math.abs(measureVolume(solid)-measureVolume(out)-expected)>Math.max(.002,expected*.015)) {
       out.delete();throw new Error('未能生成完整对位凹点，未导出。');
     }
@@ -236,7 +236,7 @@ export function exportCad(params, format, part) {
       const holeLabel = piece === 'male' && g.bore > 0 ? `-B${g.bore}` : '';
       const lead=piece==='male'?g.maleChamfer:g.femaleChamfer;
       const leadLabel=lead?`-C${lead}`:'';
-      return {name:`${stem}-${label}-${descriptor}${holeLabel}${leadLabel}${g.alignmentMark?'-Mark':''}.${format}`,blob};
+      return {name:`${stem}-${label}-${descriptor}${holeLabel}${leadLabel}${g.alignmentMark?'-Mark'+alignmentMarks(g).diameter:''}.${format}`,blob};
     } finally { solid.delete(); }
   });
 }

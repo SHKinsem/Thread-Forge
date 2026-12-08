@@ -1,6 +1,6 @@
 import { normalizeConfig, importConfig, exportConfig, readStore, writeStore } from './presets.js';
 import { chamferKeys,chamferLabels,chamferMax,chamferError,clipProfile } from './chamfer.js';
-import { alignmentMarks, markError } from './alignment-mark.js';
+import { alignmentMarks, alignmentMarkMax, markError } from './alignment-mark.js';
 import { estimateStrength } from './strength.js';
 import { dimensions, dimValue, editDimension, fitLockedOuter, lockedDiameterRange } from './direct-dim.js';
 import { renderToothDetail } from './tooth-detail.js';
@@ -85,7 +85,9 @@ function rootWidth(g) { return .8 * g.pitch - 2 * g.depth * Math.tan(g.flankDeg 
 function readGeometry() {
   const g = readFields(geometryFields);
   if (g.error) return g;
-  return resolveGeometry({...g,alignmentMark:$('alignment-mark').checked});
+  const input=$('alignment-diameter');
+  return resolveGeometry({...g,alignmentMark:$('alignment-mark').checked,
+    alignmentMarkDiameter:input.validity.badInput?NaN:input.value===''?null:input.valueAsNumber});
 }
 function validateGeometry(g) {
   for(const [key,label,,min,max] of geometryFields) {
@@ -124,9 +126,15 @@ function renderGeometry() {
   $('geometry-error').hidden = geometryValid;
   syncOuterLock();
   const markNote=$('alignment-note');
-  const marks=geometryValid && geometry.alignmentMark ? alignmentMarks(geometry) : null;
-  markNote.hidden=!marks;
-  markNote.textContent=marks ? `Ø${marks.diameter.toFixed(1)} × 深 ${marks.depth.toFixed(1)} mm · 3D 查看` : '';
+  const enabled=$('alignment-mark').checked, input=$('alignment-diameter');
+  const marks=geometryValid && enabled ? alignmentMarks(geometry) : null;
+  $('alignment-size').hidden=!enabled;
+  markNote.hidden=!enabled;
+  const max=alignmentMarkMax(geometry);
+  input.placeholder=marks ? marks.diameter.toFixed(1) : '自动';
+  input.max=String(Math.max(.8,max));
+  input.setAttribute('aria-invalid',String(enabled && !geometryValid && /对位/.test(next.error)));
+  markNote.textContent=marks ? `深 ${marks.depth.toFixed(1)} mm · 上限 Ø${max.toFixed(1)} mm` : '';
   $('diametric').textContent = geometryValid ? num(2 * geometry.clearance) : '—';
   syncExportButtons();
   renderMotion();
@@ -266,20 +274,20 @@ function renderMotion() {
   const Y = z => base-z*scale;
   const pt = (q,z) => num(X(q))+','+num(Y(z));
   const makePoly = pts => pts.map(([q,z]) => pt(q,z)).join(' ');
-  const femaleProfile = (side, raw=false) => {
+  const femaleProfile = side => {
     const p=profilePoints(g,0,g.length,side===1?0:g.pitch/2).map(([z,q])=>[z,q+g.clearance]);
-    return raw?p:clipProfile(p,g,0,true);
+    return clipProfile(p,g,0,true);
   };
   const femaleHalf = side => {
     const cut = femaleProfile(side).map(([z,q])=>[side*q,z]);
     return [[side*out,0],[side*out,g.length],...cut.reverse()];
   };
   const theta = 2*Math.PI*turns;
-  const maleHalf = (side,raw=false) => {
+  const maleHalf = side => {
     const thetaCut = side === 1 ? 0 : Math.PI;
     const phase = ((thetaCut-theta)/(2*Math.PI))*g.pitch + travel;
     const p=profilePoints(g,travel,travel+g.length,phase);
-    return (raw?p:clipProfile(p,g,travel,false)).map(([z,q])=>[side*q,z]);
+    return clipProfile(p,g,travel,false).map(([z,q])=>[side*q,z]);
   };
   const male = [...maleHalf(1),...maleHalf(-1).reverse()];
   const maleCut = g.bore > 0
@@ -309,19 +317,18 @@ function renderMotion() {
     ...(g.bore>0?[left,maleRight].map((e,j)=>onOutline('length',1,'top-male-'+j,[[e.at(-1)[0],zM],[(j===0?-1:1)*g.bore/2,zM]])):
       [onOutline('length',1,'top-male',[[left.at(-1)[0],zM],[maleRight.at(-1)[0],zM]])]),
   ].join('');
-  const corner=(key,side,rawR,r,z)=>{
+  const corner=(key,side,r,z)=>{
     const x=num(X(side*r)), y=num(Y(z));
     const name=chamferLabels[key];
-    return `<g class="chamfer-handle ${key==='femaleChamfer'?'female-dim':'male-dim'} ${g[key]>0?'is-set':''}" role="button" tabindex="0"
+    return `<g class="chamfer-handle ${key==='femaleChamfer'?'female-dim':'male-dim'} ${activeDimension===key?'active':''}" role="button" tabindex="0"
       aria-label="${name}；当前 ${num(g[key])} 毫米" data-thread-dim="${key}" data-dim-axis="chamfer" data-side="${side}">
       <title>${name}：拖动调整，双击输入</title>
-      <line x1="${num(X(side*rawR))}" y1="${y}" x2="${x}" y2="${y}" class="chamfer-leader"/>
-      <circle cx="${x}" cy="${y}" r="10" class="chamfer-hit"/>
-      <path d="M${x} ${Number(y)-4}l4 4-4 4-4-4Z" class="chamfer-grip"/>
+      <path d="M${x} ${y}h0" class="chamfer-hit"/>
+      <path d="M${x} ${y}h0" class="chamfer-grip"/>
     </g>`;
   };
-  const corners=corner('maleChamfer',1,maleHalf(1,true)[0][0],maleRight[0][0],travel)
-    +corner('femaleChamfer',-1,femaleProfile(-1,true).at(-1)[1],femaleProfile(-1).at(-1)[1],g.length);
+  const corners=corner('maleChamfer',1,maleRight[0][0],travel)
+    +corner('femaleChamfer',-1,femaleProfile(-1).at(-1)[1],g.length);
   section.innerHTML = sectionGrid.markup({scale,cx,base}) + datum +
     `<polygon points="${makePoly(femaleHalf(-1))}" class="part female-part"/><polygon points="${makePoly(femaleHalf(1))}" class="part female-part"/>
      ${maleCut}
@@ -531,6 +538,7 @@ $('scrub').addEventListener('input',event => {
 for (const [key] of geometryFields) $(key).addEventListener('input',renderGeometry);
 for (const [key] of [...printFields,...overrides]) $(key).addEventListener('input',()=>{renderPrint();saveWorking();});
 $('alignment-mark').addEventListener('change',renderGeometry);
+$('alignment-diameter').addEventListener('input',renderGeometry);
 $('material').addEventListener('change',()=>{renderPrint();saveWorking();});
 $('part').addEventListener('change',saveWorking);
 $('outer-lock').addEventListener('click',()=>{
@@ -542,6 +550,7 @@ $('outer-lock').addEventListener('click',()=>{
 $('reset').addEventListener('click',() => {
   lockedOuter=null;
   $('alignment-mark').checked=false;
+  $('alignment-diameter').value='';
   closeDimension(false);
   svgCameras.forEach(camera=>camera.reset());
   stopAnimation();
@@ -640,6 +649,7 @@ const presetSchema = Object.fromEntries(presetFields.map(([key,, ,min,max,step])
 }]));
 for (const key of chamferKeys) presetSchema[key].defaultValue=0;
 presetSchema.alignmentMark={options:[true,false],defaultValue:false};
+presetSchema.alignmentMarkDiameter={nullable:true,min:.8,max:4};
 presetSchema.lockedOuter={nullable:true,min:7,max:194};
 for(const key of ['material','part']) presetSchema[key]={options:Array.from($(key).options, o=>o.value)};
 function readConfig() {
@@ -647,6 +657,7 @@ function readConfig() {
     ...presetFields.map(([key])=>{const el=$(key);return [key,key==='wall' && lockedOuter!==null ? geometry.wall : el.value===''?null:el.valueAsNumber/(Number(el.dataset.measureFactor)||1)];}),
     ['lockedOuter',lockedOuter],
     ['alignmentMark',$('alignment-mark').checked],
+    ['alignmentMarkDiameter',$('alignment-diameter').value===''?null:$('alignment-diameter').valueAsNumber],
     ...['material','part'].map(key=>[key,$(key).value])
   ]),presetSchema);
 }
@@ -678,6 +689,7 @@ function applyConfig(config) {
   verifyConfig(config);
   lockedOuter=config.lockedOuter;
   $('alignment-mark').checked=config.alignmentMark;
+  $('alignment-diameter').value=config.alignmentMarkDiameter??'';
   stopAnimation();
   closeDimension(false);
   progress=0;target=1;
