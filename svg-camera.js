@@ -5,7 +5,7 @@ const isHandle = node => node?.closest?.('[data-thread-dim],[data-tooth-field]')
 const instances = new WeakMap();
 
 /** Independent, model-neutral cameras. Geometry is never scaled in model space. */
-export function installSvgCamera(svg, { onClearInteraction } = {}) {
+export function installSvgCamera(svg, { onClearInteraction, wheelOverlay } = {}) {
   if (instances.has(svg)) return instances.get(svg);
   const home = Array.from(svg.getAttribute('viewBox').trim().split(/[ ,]+/), Number);
   const [x0, y0, W, H] = home;
@@ -81,14 +81,16 @@ export function installSvgCamera(svg, { onClearInteraction } = {}) {
   }
   const touches = new Map();
   let moved = false;
-  on(svg, 'wheel', e => {
+  const wheel = e => {
     e.preventDefault();
     if (touches.size) return;
     const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? svg.clientHeight : 1);
     if (!delta) return;
     clear(); const anchor = coords(e.clientX, e.clientY); if (!anchor) return;
     zoom(Math.exp(-clamp(delta, -600, 600) * 0.002), anchor);
-  }, { passive: false });
+  };
+  on(svg, 'wheel', wheel, { passive: false });
+  if (wheelOverlay) on(wheelOverlay, 'wheel', wheel, { passive: false });
 
   on(svg, 'pointerdown', e => {
     if (isHandle(e.target) || ![0,1].includes(e.button) || touches.size >= 2) return;

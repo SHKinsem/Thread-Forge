@@ -6,6 +6,7 @@ import { dimensions, dimValue, editDimension, fitLockedOuter, lockedDiameterRang
 import { renderToothDetail } from './tooth-detail.js';
 import { installSvgCamera } from './svg-camera.js';
 import { installSectionGrid } from './section-grid.js';
+import { installSectionCorners } from './section-corners.js';
 
 const $ = id => document.getElementById(id);
 const num = (n, digits = 2) => Number(n).toFixed(digits);
@@ -317,24 +318,20 @@ function renderMotion() {
     ...(g.bore>0?[left,maleRight].map((e,j)=>onOutline('length',1,'top-male-'+j,[[e.at(-1)[0],zM],[(j===0?-1:1)*g.bore/2,zM]])):
       [onOutline('length',1,'top-male',[[left.at(-1)[0],zM],[maleRight.at(-1)[0],zM]])]),
   ].join('');
-  const corner=(key,side,r,z)=>{
-    const x=num(X(side*r)), y=num(Y(z));
-    const name=chamferLabels[key];
-    return `<g class="chamfer-handle ${key==='femaleChamfer'?'female-dim':'male-dim'} ${activeDimension===key?'active':''}" role="button" tabindex="0"
-      aria-label="${name}；当前 ${num(g[key])} 毫米" data-thread-dim="${key}" data-dim-axis="chamfer" data-side="${side}">
-      <title>${name}：拖动调整，双击输入</title>
-      <path d="M${x} ${y}h0" class="chamfer-hit"/>
-      <path d="M${x} ${y}h0" class="chamfer-grip"/>
-    </g>`;
-  };
-  const corners=corner('maleChamfer',1,maleRight[0][0],travel)
-    +corner('femaleChamfer',-1,femaleProfile(-1).at(-1)[1],g.length);
+  const corner=(key,side,r,z)=>({
+    key, x:X(side*r), y:Y(z), active:activeDimension===key,
+    label:`${chamferLabels[key]}；当前 ${num(g[key])} 毫米 · 拖动调整，双击或按 Enter 输入`,
+  });
   section.innerHTML = sectionGrid.markup({scale,cx,base}) + datum +
     `<polygon points="${makePoly(femaleHalf(-1))}" class="part female-part"/><polygon points="${makePoly(femaleHalf(1))}" class="part female-part"/>
      ${maleCut}
      <path class="center-line on-part" d="M${cx} ${Y(travel)-2}V${Y(travel+g.length)+2}"/>
-     ${outlines}${corners}
+     ${outlines}
      ${travel > 0.05 ? `<path class="rot-arrow" d="M${cx-18} ${arcTop+3}a18 6 0 1 1 36 0l-5.5 -2.5m5.5 2.5 1.5 -5.5"/>` : ''}`;
+  sectionCorners.render([
+    corner('maleChamfer',1,maleRight[0][0],travel),
+    corner('femaleChamfer',-1,femaleProfile(-1).at(-1)[1],g.length),
+  ]);
   if(currentView==='tooth') renderToothDetail($('tooth-svg'),g,activeDimension);
   if (currentView === '3d' && scene) {
     try {
@@ -425,9 +422,10 @@ dimensionForm.addEventListener('submit',event=>{
 $('direct-dim-cancel').addEventListener('click',()=>closeDimension());
 dimensionForm.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeDimension();}});
 const sectionSvg=$('section-svg');
+const sectionCorners=installSectionCorners(sectionSvg);
 const sectionGrid=installSectionGrid(sectionSvg,{onChange:()=>renderMotion()});
 const dragValue=$('direct-dim-live');
-const svgCameras=['section-svg','tooth-svg'].map(id=>installSvgCamera($(id),{onClearInteraction:()=>{if(activeDimension)closeDimension();}}));
+const svgCameras=['section-svg','tooth-svg'].map(id=>installSvgCamera($(id),{wheelOverlay:id==='section-svg'?sectionCorners.layer:null,onClearInteraction:()=>{if(activeDimension)closeDimension();}}));
 function updateDragValue(e,d,valid){
   const name=dimensions[d.key].name, value=dimValue(geometry,d.key);
   const direct=d.axis==='chamfer'?'C ':d.key==='length'?'':'Ø ';
@@ -439,7 +437,7 @@ function updateDragValue(e,d,valid){
   dragValue.style.left=x+'px';
   dragValue.style.top=y+'px';
 }
-sectionSvg.addEventListener('pointerdown',e=>{
+sectionSvg.parentElement.addEventListener('pointerdown',e=>{
   const handle=e.target.closest('[data-thread-dim]');
   if(!handle||e.button!==0||dimensionDrag)return;
   const tr=sectionSvg.getScreenCTM(); if(!tr)return;
@@ -449,7 +447,7 @@ sectionSvg.addEventListener('pointerdown',e=>{
     screenScale:axis!=='diameter'?Math.hypot(tr.c,tr.d):Math.hypot(tr.a,tr.b),
     side:Number(handle.dataset.side),moved:false,travel:progress*(geometry.length+.55*geometry.pitch)};
 });
-sectionSvg.addEventListener('pointermove',e=>{
+sectionSvg.parentElement.addEventListener('pointermove',e=>{
   const d=dimensionDrag;
   if(!d||d.pointer!==e.pointerId)return;
   const delta=d.axis==='chamfer' ? (d.key==='maleChamfer' ? d.startY-e.clientY : e.clientY-d.startY) : d.axis==='length'?d.startY-e.clientY:e.clientX-d.startX;
@@ -484,11 +482,11 @@ function finishDrag(e){
 window.addEventListener('pointerup',finishDrag);
 window.addEventListener('pointercancel',finishDrag);
 sectionSvg.addEventListener('lostpointercapture',finishDrag);
-sectionSvg.addEventListener('dblclick',e=>{
+sectionSvg.parentElement.addEventListener('dblclick',e=>{
   const handle=e.target.closest('[data-thread-dim]');
   if(handle){e.preventDefault();showDimension(handle.dataset.threadDim);}
 });
-sectionSvg.addEventListener('keydown',e=>{
+sectionSvg.parentElement.addEventListener('keydown',e=>{
   const handle=e.target.closest('[data-thread-dim]');
   if(handle&&['Enter',' '].includes(e.key)){e.preventDefault();showDimension(handle.dataset.threadDim);}
 });

@@ -38,11 +38,21 @@
 .direct-dim-live[hidden]{display:none}
 #section-svg .dimension-locked .dim-outline-hit{cursor:not-allowed}
 
-/* A zero-length round stroke is a screen-sized dot, independent of SVG zoom. */
-#section-svg .chamfer-hit,#section-svg .chamfer-grip{fill:none;stroke-linecap:round;vector-effect:non-scaling-stroke}
-#section-svg .chamfer-hit{stroke:transparent;stroke-width:18px;pointer-events:stroke;cursor:ns-resize;touch-action:none}
-#section-svg .chamfer-grip{stroke:#9cdeee;stroke-width:3px;pointer-events:none;opacity:0}
-#section-svg .chamfer-handle:focus-visible{outline:none}
-#section-svg .chamfer-handle.female-dim .chamfer-grip{stroke:#dfc9ed}
-#section-svg .chamfer-handle:is(:hover,:focus-visible,.active) .chamfer-grip{opacity:1}
-@media(pointer:coarse){#section-svg .chamfer-hit{stroke-width:26px}}
+/* Screen-space-only corner controls. Their hit surfaces never have a paint. */
+.section-corner-layer{display:none;position:absolute;inset:0;z-index:2;pointer-events:none}
+.viewport[data-view=section]>.section-corner-layer,.viewport:not([data-view])>.section-corner-layer{display:block}
+.section-corner-layer>.section-corner{
+  appearance:none;position:absolute;box-sizing:border-box;width:18px;height:18px;
+  transform:translate(-50%,-50%);margin:0;padding:0;border:0;border-radius:50%;
+  background:transparent;box-shadow:none;outline:none;pointer-events:auto;cursor:ns-resize;
+  touch-action:none;forced-color-adjust:none;-webkit-tap-highlight-color:transparent;
+}
+.section-corner-layer>.section-corner[hidden]{display:none}
+.section-corner::after{
+  content:"";display:none;position:absolute;left:50%;top:50%;width:3px;height:3px;
+  transform:translate(-50%,-50%);border-radius:50%;background:#9cdeee;pointer-events:none;
+}
+.section-corner[data-thread-dim=femaleChamfer]::after{background:#dfc9ed}
+.section-corner:is(:focus-visible,.active)::after{display:block}
+@media(hover:hover){.section-corner:hover::after{display:block}}
+@media(pointer:coarse){.section-corner-layer>.section-corner{width:26px;height:26px}}
