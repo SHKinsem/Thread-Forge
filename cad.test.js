@@ -224,3 +224,28 @@ test('solid male uses a top face dot and does not cut the teeth',async()=>{
   assert.ok(Math.abs(nominal-measureVolume(s)-markPocketArea(mark,'male')*mark.depth)<.03);
   s.delete();
 });
+
+test('circular end edges have independent conical cuts and keep the alignment face', async () => {
+  const source={...config,diameter:59,pitch:3,depth:.8,bore:55,clearance:.5,wall:1,length:6,
+    maleChamfer:.8,femaleChamfer:.6,alignmentMark:true,alignmentMarkDiameter:1.2};
+  const copy={...source,maleBoreChamfer:.45,femaleOuterChamfer:.55};
+  const g=deriveCad(copy), base=deriveCad(source);
+  assert.throws(()=>deriveCad({...copy,bore:0}),/通孔口倒角/);
+  assert.throws(()=>deriveCad({...copy,maleBoreChamfer:1}),/倒角/);
+  assert.throws(()=>deriveCad({...copy,femaleOuterChamfer:.8}),/外缘倒角/);
+  for(const piece of ['male','female']){
+    const male=piece==='male';
+    const plain=buildSolid(base,piece), changed=buildSolid(g,piece);
+    const r=male?g.bore/2:g.outer, c=male?g.maleBoreChamfer:g.femaleOuterChamfer;
+    const expected=Math.PI*c*c*(r+(male?1:-1)*c/3);
+    assert.ok(Math.abs(measureVolume(plain)-measureVolume(changed)-expected)<.025);
+    const step=await changed.blobSTEP().text();
+    assert.ok((step.match(/CONICAL_SURFACE/g)||[]).length>=2,'entry and rim are both conical surfaces');
+    const restored=await importSTEP(new Blob([step]));
+    assert.ok(Math.abs(measureVolume(restored)-measureVolume(changed))<.03);
+    const mesh=meshInfo(await changed.blobSTL({binary:true,tolerance:.025,angularTolerance:.18}).arrayBuffer());
+    assert.ok(Math.abs(mesh.zMin)<.002 && Math.abs(mesh.zMax-g.length)<.002);
+    assert.equal(mesh.axisHits,0);
+    [plain,changed,restored].forEach(s=>s.delete());
+  }
+});

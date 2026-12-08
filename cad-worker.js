@@ -138,6 +138,27 @@ function trimLead(solid,g,female,c) {
   } finally { cutter?.delete();result?.delete(); }
 }
 
+function trimCircularRim(solid,r,c,inside) {
+  const e=Math.min(.02,r/4);
+  const points=inside
+    ? [[0,-e],[r+c+e,-e],[r-e,c+e],[0,c+e]]
+    : [[r-c-e,-e],[r+e,c+e],[r+1,c+e],[r+1,-e]];
+  const pen=draw(points[0]);
+  points.slice(1).forEach(p=>pen.lineTo(p));
+  let cutter, result;
+  try {
+    cutter=pen.close().sketchOnPlane('XZ').revolve([0,0,1]);
+    result=solid.cut(cutter);
+    const out=oneValidSolid(result);
+    const expected=Math.PI*c*c*(r+(inside?1:-1)*c/3);
+    const actual=measureVolume(solid)-measureVolume(out);
+    if(!Number.isFinite(actual)||actual<=1e-9||Math.abs(actual-expected)>Math.max(.001,expected*.008)){
+      out.delete();throw new Error('端面倒角未形成预期的完整圆锥面，已停止导出。');
+    }
+    return out;
+  } finally {cutter?.delete();result?.delete();}
+}
+
 function cutAlignmentMark(solid,g,piece) {
   const marks=alignmentMarks(g);
   const eps=.03, r=marks.diameter/2;
@@ -204,6 +225,12 @@ export function buildSolid(g, part) {
         finished=trimLead(solid,g,female,lead);
         solid.delete();
       }
+      const rim=(female?g.femaleOuterChamfer:g.maleBoreChamfer)??0;
+      if(rim){
+        const previous=finished;
+        finished=trimCircularRim(previous,female?g.outer:g.bore/2,rim,!female);
+        previous.delete();
+      }
       if(!g.alignmentMark) return finished;
       const marked=cutAlignmentMark(finished,g,part);
       finished.delete();
@@ -236,7 +263,9 @@ export function exportCad(params, format, part) {
       const holeLabel = piece === 'male' && g.bore > 0 ? `-B${g.bore}` : '';
       const lead=piece==='male'?g.maleChamfer:g.femaleChamfer;
       const leadLabel=lead?`-C${lead}`:'';
-      return {name:`${stem}-${label}-${descriptor}${holeLabel}${leadLabel}${g.alignmentMark?'-Mark'+alignmentMarks(g).diameter:''}.${format}`,blob};
+      const rim=piece==='male'?g.maleBoreChamfer:g.femaleOuterChamfer;
+      const rimLabel=rim?`-${piece==='male'?'BoreC':'RimC'}${rim}`:'';
+      return {name:`${stem}-${label}-${descriptor}${holeLabel}${leadLabel}${rimLabel}${g.alignmentMark?'-Mark'+alignmentMarks(g).diameter:''}.${format}`,blob};
     } finally { solid.delete(); }
   });
 }

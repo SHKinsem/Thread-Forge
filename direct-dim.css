@@ -56,3 +56,9 @@
 .section-corner:is(:focus-visible,.active)::after{display:block}
 @media(hover:hover){.section-corner:hover::after{display:block}}
 @media(pointer:coarse){.section-corner-layer>.section-corner{width:26px;height:26px}}
+.section-corner[data-thread-dim=femaleOuterChamfer]::after{background:#dfc9ed}
+.section-corner-layer>.section-bevel-edge{
+  height:10px;border-radius:0;transform:translate(-50%,-50%) rotate(var(--slope,0rad));
+}
+.section-bevel-edge::after{width:100%;height:1px;border-radius:0}
+@media(pointer:coarse){.section-corner-layer>.section-bevel-edge{height:16px}}

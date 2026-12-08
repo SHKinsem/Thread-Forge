@@ -1,5 +1,5 @@
 import { normalizeConfig, importConfig, exportConfig, readStore, writeStore } from './presets.js';
-import { chamferKeys,chamferLabels,chamferMax,chamferError,clipProfile } from './chamfer.js';
+import { chamferKeys,chamferLabels,chamferMax,chamferError,clipProfile,rimRadius,leadSections } from './chamfer.js';
 import { alignmentMarks, alignmentMarkMax, markError } from './alignment-mark.js';
 import { estimateStrength } from './strength.js';
 import { dimensions, dimValue, editDimension, fitLockedOuter, lockedDiameterRange } from './direct-dim.js';
@@ -11,7 +11,7 @@ import { installSectionCorners } from './section-corners.js';
 const $ = id => document.getElementById(id);
 const num = (n, digits = 2) => Number(n).toFixed(digits);
 const mm = n => num(n) + ' <small>mm</small>';
-const geometryDefaults = Object.freeze({diameter:30,pitch:4,depth:1,bore:0,wall:2.8,length:12,flankDeg:50,clearance:.20,maleChamfer:0,femaleChamfer:0});
+const geometryDefaults = Object.freeze({diameter:30,pitch:4,depth:1,bore:0,wall:2.8,length:12,flankDeg:50,clearance:.20,maleChamfer:0,femaleChamfer:0,maleBoreChamfer:0,femaleOuterChamfer:0});
 const printDefaults = Object.freeze({material:'PLA',nozzle:.4,lineWidth:.45,layerHeight:.2,wallCount:3,infill:20});
 const geoFields = [
   ['diameter','螺纹基准直径','mm',6,150,.1,'以公牙大径为基准，内外牙联动整体移径，Δ 与单边间隙不变'],
@@ -25,7 +25,7 @@ const fitFields = [
   ['length','螺纹段长度','mm',2,100,.1,'公件和母环取相同轴向长度'],
   ['clearance','单边径向间隙','mm',0,2,.01,'公母件同相位下的径向间距，非牙侧法向间距'],
 ];
-const chamferFields = chamferKeys.map(key=>[key,chamferLabels[key],'mm',0,10,.01,'45° 入口倒角']);
+const chamferFields = chamferKeys.map(key=>[key,chamferLabels[key],'mm',0,10,.01,'45° 等边倒角']);
 const geometryFields = [...geoFields,...fitFields,...chamferFields];
 const printFields = [
   ['nozzle','喷嘴直径','mm',.15,1.5,.01,'用于检查线宽、层高是否匹配，不直接计入拉脱估算'],
@@ -187,6 +187,7 @@ function renderPrint() {
   const result = estimateStrength({...geometry,length:geometry.length-relief},p);
   if(geometry.alignmentMark)result.warnings.push('对位凹点的局部应力未校核。');
   if(relief)result.warnings.push('完整牙长度已扣除入口倒角；未校核倒角局部强度。');
+  if(geometry.maleBoreChamfer||geometry.femaleOuterChamfer)result.warnings.push('未校核通孔口或母环外缘倒角处削薄后的局部强度。');
   const defaults = estimateStrength(geometry,{...p,axialStrength:undefined,shearStrength:undefined}).constants;
   if (defaults) {
     $('axialStrength').placeholder = defaults.axial;
@@ -279,9 +280,16 @@ function renderMotion() {
     const p=profilePoints(g,0,g.length,side===1?0:g.pitch/2).map(([z,q])=>[z,q+g.clearance]);
     return clipProfile(p,g,0,true);
   };
+  const circular = (side,z,r,c,inner)=>[
+    [side*rimRadius(r,c,0,inner),z],
+    ...(c>0?[[side*r,z+c]]:[]),
+    [side*r,z+g.length],
+  ];
+  const outside = side=>circular(side,0,out,g.femaleOuterChamfer,false);
+  const boreEdge = side=>circular(side,travel,g.bore/2,g.maleBoreChamfer,true);
   const femaleHalf = side => {
     const cut = femaleProfile(side).map(([z,q])=>[side*q,z]);
-    return [[side*out,0],[side*out,g.length],...cut.reverse()];
+    return [...outside(side),...cut.reverse()];
   };
   const theta = 2*Math.PI*turns;
   const maleHalf = side => {
@@ -292,12 +300,12 @@ function renderMotion() {
   };
   const male = [...maleHalf(1),...maleHalf(-1).reverse()];
   const maleCut = g.bore > 0
-    ? [-1,1].map(side=>`<polygon points="${makePoly([...maleHalf(side),[side*g.bore/2,travel+g.length],[side*g.bore/2,travel]])}" class="part male-part"/>`).join('')
+    ? [-1,1].map(side=>`<polygon points="${makePoly([...maleHalf(side),...boreEdge(side).reverse()])}" class="part male-part"/>`).join('')
     : `<polygon points="${makePoly(male)}" class="part male-part"/>`;
   const y0 = Y(0), yMale = Y(travel+g.length);
   const arcTop = Math.max(34, yMale-21);
   const datum = `<path class="center-line" d="M${cx} 30V${y0+45}"/><path class="datum-line" d="M${X(-out)-24} ${y0}H${X(out)+24}"/>`;
-  const left = maleHalf(-1), maleRight=maleHalf(1), right = femaleHalf(1).slice(2).reverse();
+  const left = maleHalf(-1), maleRight=maleHalf(1), right = femaleProfile(1).map(([z,q])=>[q,z]);
   const onOutline=(key,side,tag,points,focusable=false,tone='')=>{
     const name=dimensions[key].name,axis=key==='length'?'length':'diameter';
     const fixed=key==='femaleOuter' && lockedOuter!==null;
@@ -308,30 +316,47 @@ function renderMotion() {
     </g>`;
   };
   const zM=travel+g.length;
-  const fTop=q=>femaleHalf(q)[2][0];
+  const fTop=q=>q*femaleProfile(q).at(-1)[1];
   const outlines=[
-    ...[-1,1].map(side=>onOutline('femaleOuter',side,side<0?'left-outer':'right-outer',[[side*out,0],[side*out,g.length]],side<0)),
+    ...[-1,1].map(side=>onOutline('femaleOuter',side,side<0?'left-outer':'right-outer',outside(side),side<0)),
     onOutline('maleMajor',-1,'male-flank',left,true),
     onOutline('femaleInner',1,'female-flank',right,true),
-    ...(g.bore>0?[-1,1].map(side=>onOutline('bore',side,side<0?'left-bore':'right-bore',[[side*g.bore/2,travel],[side*g.bore/2,zM]],side<0)):[]),
+    ...(g.bore>0?[-1,1].map(side=>onOutline('bore',side,side<0?'left-bore':'right-bore',boreEdge(side),side<0)):[]),
     ...[-1,1].map(side=>onOutline('length',1,side<0?'left-top-ring':'right-top-ring',[[side*out,g.length],[fTop(side),g.length]],side<0,'female-dim')),
     ...(g.bore>0?[left,maleRight].map((e,j)=>onOutline('length',1,'top-male-'+j,[[e.at(-1)[0],zM],[(j===0?-1:1)*g.bore/2,zM]])):
       [onOutline('length',1,'top-male',[[left.at(-1)[0],zM],[maleRight.at(-1)[0],zM]])]),
   ].join('');
-  const corner=(key,side,r,z)=>({
-    key, x:X(side*r), y:Y(z), active:activeDimension===key,
-    label:`${chamferLabels[key]}；当前 ${num(g[key])} 毫米 · 拖动调整，双击或按 Enter 输入`,
-  });
+  const controls=[];
+  function handles(key,side,corner,segments) {
+    const show=(id,[r,z],end,label,focusable)=>controls.push({
+      id,key,side,x:X(r),y:Y(z),end:end?[X(end[0]),Y(end[1])]:null,focusable,
+      active:activeDimension===key,
+      label:`${chamferLabels[key]}${label}；当前 ${num(g[key])} 毫米 · 拖动调整，双击或按 Enter 输入`,
+    });
+    const id=key+'-'+side;
+    show(id,corner,null,'',side===1);
+    segments.forEach(([a,b],i)=>show(id+'-edge-'+i,a,b,'斜边',false));
+  }
+  for(const side of [-1,1]){
+    const male=side===1?maleRight:left;
+    const female=femaleProfile(side).map(([z,r])=>[side*r,z]);
+    const c=g.maleChamfer, d=g.femaleChamfer;
+    handles('maleChamfer',side,male[0],c>0?leadSections(male,z=>r-c+z-travel,travel,travel+c):[]);
+    handles('femaleChamfer',side,female.at(-1),d>0?leadSections(female,z=>r+g.clearance-g.depth+d-g.length+z,g.length-d,g.length):[]);
+    const outer=outside(side);
+    handles('femaleOuterChamfer',side,outer[0],g.femaleOuterChamfer>0?[outer.slice(0,2)]:[]);
+    if(g.bore>0){
+      const inner=boreEdge(side);
+      handles('maleBoreChamfer',side,inner[0],g.maleBoreChamfer>0?[inner.slice(0,2)]:[]);
+    }
+  }
   section.innerHTML = sectionGrid.markup({scale,cx,base}) + datum +
     `<polygon points="${makePoly(femaleHalf(-1))}" class="part female-part"/><polygon points="${makePoly(femaleHalf(1))}" class="part female-part"/>
      ${maleCut}
      <path class="center-line on-part" d="M${cx} ${Y(travel)-2}V${Y(travel+g.length)+2}"/>
      ${outlines}
      ${travel > 0.05 ? `<path class="rot-arrow" d="M${cx-18} ${arcTop+3}a18 6 0 1 1 36 0l-5.5 -2.5m5.5 2.5 1.5 -5.5"/>` : ''}`;
-  sectionCorners.render([
-    corner('maleChamfer',1,maleRight[0][0],travel),
-    corner('femaleChamfer',-1,femaleProfile(-1).at(-1)[1],g.length),
-  ]);
+  sectionCorners.render(controls);
   if(currentView==='tooth') renderToothDetail($('tooth-svg'),g,activeDimension);
   if (currentView === '3d' && scene) {
     try {
@@ -450,7 +475,7 @@ sectionSvg.parentElement.addEventListener('pointerdown',e=>{
 sectionSvg.parentElement.addEventListener('pointermove',e=>{
   const d=dimensionDrag;
   if(!d||d.pointer!==e.pointerId)return;
-  const delta=d.axis==='chamfer' ? (d.key==='maleChamfer' ? d.startY-e.clientY : e.clientY-d.startY) : d.axis==='length'?d.startY-e.clientY:e.clientX-d.startX;
+  const delta=d.axis==='chamfer' ? (d.key==='femaleChamfer' ? e.clientY-d.startY : d.startY-e.clientY) : d.axis==='length'?d.startY-e.clientY:e.clientX-d.startX;
   if(!d.moved&&Math.abs(delta)<3)return;
   if(!d.moved){
     d.moved=true;
@@ -533,7 +558,10 @@ $('scrub').addEventListener('input',event => {
   target = progress > .5 ? 0 : 1;
   renderMotion();
 });
-for (const [key] of geometryFields) $(key).addEventListener('input',renderGeometry);
+for (const [key] of geometryFields) $(key).addEventListener('input',()=>{
+  if(key==='bore'&&$(key).valueAsNumber===0)$('maleBoreChamfer').value='0';
+  renderGeometry();
+});
 for (const [key] of [...printFields,...overrides]) $(key).addEventListener('input',()=>{renderPrint();saveWorking();});
 $('alignment-mark').addEventListener('change',renderGeometry);
 $('alignment-diameter').addEventListener('input',renderGeometry);

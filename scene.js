@@ -1,5 +1,5 @@
 import { alignmentMarks } from './alignment-mark.js';
-import { leadRadius } from './chamfer.js';
+import { leadRadius,rimRadius } from './chamfer.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 const TAU = 2 * Math.PI;
@@ -15,6 +15,11 @@ function helicalGeometry(g,female,quality=144) {
   const edge=mark&&(female||mark.maleEdge), edgeR=edge?mark[female?'female':'male']:0;
   const angles=Array.from({length:quality},(_,i)=>i*TAU/quality);
   const layers=Array.from({length:slices+1},(_,i)=>({z:i*g.length/slices,trim:false}));
+  const rimC=(female?g.femaleOuterChamfer:g.maleBoreChamfer)??0;
+  const leadC=(female?g.femaleChamfer:g.maleChamfer)??0;
+  for(const z of [rimC,female?g.length-leadC:leadC])
+    if(z>0&&z<g.length&&!layers.some(row=>Math.abs(row.z-z)<1e-8))layers.push({z,trim:false});
+  layers.sort((a,b)=>a.z-b.z);
   if(edge) {
     // Sample the open circular notch on both sides of +X. Duplicate the
     // shoulder row to show the little floor instead of sloping it away.
@@ -43,7 +48,7 @@ function helicalGeometry(g,female,quality=144) {
       const {z,trim}=layers[j];
       for(let i=0;i<sides;i++){
         const a=angles[i];
-        const originalR=female?(inner?leadRadius(g,radius(g,z,a)+g.clearance,z,true):g.diameter/2+g.clearance+g.wall):(inner?g.bore/2:leadRadius(g,radius(g,z,a),z,false));
+        const originalR=female?(inner?leadRadius(g,radius(g,z,a)+g.clearance,z,true):rimRadius(g.diameter/2+g.clearance+g.wall,rimC,z,false)):(inner?rimRadius(g.bore/2,rimC,z,true):leadRadius(g,radius(g,z,a),z,false));
         const r=notchedRadius(originalR,a,trim,inner);
         pts.push(r*Math.cos(a),r*Math.sin(a),z);
       }
