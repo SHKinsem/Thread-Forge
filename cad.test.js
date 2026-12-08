@@ -249,3 +249,26 @@ test('circular end edges have independent conical cuts and keep the alignment fa
     [plain,changed,restored].forEach(s=>s.delete());
   }
 });
+
+test('all eight chamfers coexist with index marks and export separately on both ends',async()=>{
+  const cfg={...config,diameter:59,pitch:3,depth:.8,bore:55,clearance:.5,wall:1,length:6,
+    maleChamfer:.45,maleRearChamfer:.55,maleBoreChamfer:.25,maleBoreRearChamfer:.3,
+    femaleChamfer:.6,femaleRearChamfer:.65,femaleOuterChamfer:.35,femaleOuterEntryChamfer:.4,
+    alignmentMark:true,alignmentMarkDiameter:1.2};
+  assert.throws(()=>deriveCad({...cfg,femaleOuterEntryChamfer:.7}),/对位缺口/);
+  assert.throws(()=>deriveCad({...cfg,femaleChamfer:1.4}),/倒角/);
+  const g=deriveCad(cfg);
+  for(const part of ['male','female']){
+    const s=buildSolid(g,part);
+    const cones=s.faces.filter(f=>f.geomType==='CONE');
+    assert.ok(cones.filter(f=>f.center.z<1).length>=2);
+    assert.ok(cones.filter(f=>f.center.z>5).length>=2);
+    const step=await s.blobSTEP().text();
+    const restored=await importSTEP(new Blob([step]));
+    assert.ok(Math.abs(measureVolume(restored)-measureVolume(s))<.03);
+    const mesh=meshInfo(await s.blobSTL({binary:true,tolerance:.025,angularTolerance:.18}).arrayBuffer());
+    assert.equal(mesh.axisHits,0);
+    assert.ok(Math.abs(mesh.zMin)<.002&&Math.abs(mesh.zMax-6)<.002);
+    [s,restored].forEach(o=>o.delete());
+  }
+});

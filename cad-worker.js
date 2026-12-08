@@ -2,7 +2,7 @@ import {
   assembleWire, cast, draw, genericSweep, getOC, makeBSplineApproximation,
   makeCylinder, makeHelix, makeLine, makeThreePointArc, measureVolume, setOC,
 } from 'replicad';
-import { alignmentMarks, markError, markPocketArea } from './alignment-mark.js';
+import { alignmentMarks, markError, markPocketVolume } from './alignment-mark.js';
 import { chamferError } from './chamfer.js';
 import openCascade from 'replicad-opencascadejs/src/replicad_single.js';
 
@@ -116,18 +116,41 @@ export function profileArea(g, offset) {
   return Math.PI/g.pitch*(g.crest*R*R+g.land*r*r+2*g.run*(R*R+R*r+r*r)/3);
 }
 
-function trimLead(solid,g,female,c) {
+// Use one boolean build and a micron-scale tolerance for nearly tangent helical faces.
+function chamferCut(solid,tool) {
+  const oc=getOC(), cut=new oc.BRepAlgoAPI_Cut_1(), args=new oc.TopTools_ListOfShape_1(), tools=new oc.TopTools_ListOfShape_1(), progress=new oc.Message_ProgressRange_1();
+  let shape;
+  try{
+    args.Append_1(solid.wrapped); tools.Append_1(tool.wrapped);
+    cut.SetArguments(args);cut.SetTools(tools);
+    cut.SetFuzzyValue(0.000005);
+    cut.Build(progress);
+    if(!cut.IsDone())throw new Error('倒角布尔运算失败，未导出。');
+    shape=cut.Shape();
+    return cast(shape);
+  }finally{shape?.delete();progress.delete();tools.delete();args.delete();cut.delete();}
+}
+function detailedVolume(solid) {
+  const oc=getOC(), props=new oc.GProp_GProps_1();
+  try {
+    oc.BRepGProp.VolumeProperties_2(solid.wrapped,props,1e-7,true,false);
+    return props.Mass();
+  } finally {props.delete();}
+}
+
+function trimLead(solid,g,female,c,opposite=false) {
   const eps=.02, lip=g.R+g.clearance-g.depth;
   const points=female
     ? [[0,g.length-c-eps],[lip-eps,g.length-c-eps],[lip+c+eps,g.length+eps],[0,g.length+eps]]
     : [[g.R-c-eps,-eps],[g.R+eps,c+eps],[g.R+1,c+eps],[g.R+1,-eps]];
+  if(opposite)for(const p of points)p[1]=g.length-p[1];
   const pen=draw(points[0]);
   points.slice(1).forEach(p=>pen.lineTo(p));
   const sketch=pen.close().sketchOnPlane('XZ');
   let cutter, result, out;
   try {
     cutter=sketch.revolve([0,0,1]);
-    result=solid.cut(cutter);
+    result=chamferCut(solid,cutter);
     out=oneValidSolid(result);
     const remove=measureVolume(solid)-measureVolume(out);
     const limit=Math.PI*(female?g.outer**2:g.R**2)*(c+eps);
@@ -138,17 +161,18 @@ function trimLead(solid,g,female,c) {
   } finally { cutter?.delete();result?.delete(); }
 }
 
-function trimCircularRim(solid,r,c,inside) {
+function trimCircularRim(solid,r,c,inside,top=null) {
   const e=Math.min(.02,r/4);
   const points=inside
     ? [[0,-e],[r+c+e,-e],[r-e,c+e],[0,c+e]]
     : [[r-c-e,-e],[r+e,c+e],[r+1,c+e],[r+1,-e]];
+  if(top!==null)for(const p of points)p[1]=top-p[1];
   const pen=draw(points[0]);
   points.slice(1).forEach(p=>pen.lineTo(p));
   let cutter, result;
   try {
     cutter=pen.close().sketchOnPlane('XZ').revolve([0,0,1]);
-    result=solid.cut(cutter);
+    result=chamferCut(solid,cutter);
     const out=oneValidSolid(result);
     const expected=Math.PI*c*c*(r+(inside?1:-1)*c/3);
     const actual=measureVolume(solid)-measureVolume(out);
@@ -165,10 +189,20 @@ function cutAlignmentMark(solid,g,piece) {
   const cutter=makeCylinder(r,marks.depth+eps,[marks[piece],0,g.length-marks.depth]);
   let cut;
   try {
-    cut=solid.cut(cutter);
+    cut=chamferCut(solid,cutter);
     const out=oneValidSolid(cut);
-    const expected=markPocketArea(marks,piece)*marks.depth;
-    if (Math.abs(measureVolume(solid)-measureVolume(out)-expected)>Math.max(.002,expected*.015)) {
+    const expected=markPocketVolume(marks,g,piece);
+    const rim=piece==='male'?(marks.maleEdge&&g.maleBoreRearChamfer):g.femaleOuterEntryChamfer;
+    const volume=rim?detailedVolume:measureVolume;
+    const removed=volume(solid)-volume(out);
+    const faces=out.faces;
+    const hasFloor=faces.some(face=>face.geomType==='PLANE'
+      &&Math.abs(face.center.z-(g.length-marks.depth))<1e-5);
+    faces.forEach(face=>face.delete());
+    // Integrating a sub-mm notch across cylinder/cone intersections has
+    // more numerical error than a cylindrical notch, especially on thin rings.
+    if (!hasFloor || !Number.isFinite(removed) || removed<=0 ||
+        Math.abs(removed-expected)>Math.max(rim?.008:.002,expected*(rim?.065:.015))) {
       out.delete();throw new Error('未能生成完整对位凹点，未导出。');
     }
     return out;
@@ -218,19 +252,21 @@ export function buildSolid(g, part) {
       solid.delete();
       throw new Error('生成模型的体积与理论牙型不符，已停止导出。请调整牙型参数。');
     }
-    const lead=(female?g.femaleChamfer:g.maleChamfer)??0;
+    const lead=female?g.femaleChamfer:g.maleChamfer;
+    const rear=female?g.femaleRearChamfer:g.maleRearChamfer;
+    const rim=female?g.femaleOuterChamfer:g.maleBoreChamfer;
+    const top=female?g.femaleOuterEntryChamfer:g.maleBoreRearChamfer;
     let finished=solid;
+    const apply=cut=>{
+      const previous=finished;
+      finished=cut(previous);
+      previous.delete();
+    };
     try {
-      if (lead) {
-        finished=trimLead(solid,g,female,lead);
-        solid.delete();
-      }
-      const rim=(female?g.femaleOuterChamfer:g.maleBoreChamfer)??0;
-      if(rim){
-        const previous=finished;
-        finished=trimCircularRim(previous,female?g.outer:g.bore/2,rim,!female);
-        previous.delete();
-      }
+      if(lead)apply(s=>trimLead(s,g,female,lead));
+      if(rear)apply(s=>trimLead(s,g,female,rear,true));
+      if(rim)apply(s=>trimCircularRim(s,female?g.outer:g.bore/2,rim,!female));
+      if(top)apply(s=>trimCircularRim(s,female?g.outer:g.bore/2,top,!female,g.length));
       if(!g.alignmentMark) return finished;
       const marked=cutAlignmentMark(finished,g,part);
       finished.delete();
@@ -265,7 +301,10 @@ export function exportCad(params, format, part) {
       const leadLabel=lead?`-C${lead}`:'';
       const rim=piece==='male'?g.maleBoreChamfer:g.femaleOuterChamfer;
       const rimLabel=rim?`-${piece==='male'?'BoreC':'RimC'}${rim}`:'';
-      return {name:`${stem}-${label}-${descriptor}${holeLabel}${leadLabel}${rimLabel}${g.alignmentMark?'-Mark'+alignmentMarks(g).diameter:''}.${format}`,blob};
+      const rear=piece==='male'?g.maleRearChamfer:g.femaleRearChamfer;
+      const top=piece==='male'?g.maleBoreRearChamfer:g.femaleOuterEntryChamfer;
+      const otherLabel=(rear?`-RearC${rear}`:'')+(top?`-TopRimC${top}`:'');
+      return {name:`${stem}-${label}-${descriptor}${holeLabel}${leadLabel}${rimLabel}${otherLabel}${g.alignmentMark?'-Mark'+alignmentMarks(g).diameter:''}.${format}`,blob};
     } finally { solid.delete(); }
   });
 }

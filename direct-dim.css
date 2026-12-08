@@ -52,11 +52,10 @@
   content:"";display:none;position:absolute;left:50%;top:50%;width:3px;height:3px;
   transform:translate(-50%,-50%);border-radius:50%;background:#9cdeee;pointer-events:none;
 }
-.section-corner[data-thread-dim=femaleChamfer]::after{background:#dfc9ed}
+.section-corner[data-tone=female]::after{background:#dfc9ed}
 .section-corner:is(:focus-visible,.active)::after{display:block}
 @media(hover:hover){.section-corner:hover::after{display:block}}
 @media(pointer:coarse){.section-corner-layer>.section-corner{width:26px;height:26px}}
-.section-corner[data-thread-dim=femaleOuterChamfer]::after{background:#dfc9ed}
 .section-corner-layer>.section-bevel-edge{
   height:10px;border-radius:0;transform:translate(-50%,-50%) rotate(var(--slope,0rad));
 }

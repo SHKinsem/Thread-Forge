@@ -17,7 +17,10 @@ function helicalGeometry(g,female,quality=144) {
   const layers=Array.from({length:slices+1},(_,i)=>({z:i*g.length/slices,trim:false}));
   const rimC=(female?g.femaleOuterChamfer:g.maleBoreChamfer)??0;
   const leadC=(female?g.femaleChamfer:g.maleChamfer)??0;
-  for(const z of [rimC,female?g.length-leadC:leadC])
+  const rimTop=(female?g.femaleOuterEntryChamfer:g.maleBoreRearChamfer)??0;
+  const leadOpp=(female?g.femaleRearChamfer:g.maleRearChamfer)??0;
+  const rim=(r,z,inside)=>rimRadius(r,rimC,z,inside)+rimRadius(0,rimTop,g.length-z,inside);
+  for(const z of [rimC,g.length-rimTop,female?g.length-leadC:leadC,female?leadOpp:g.length-leadOpp])
     if(z>0&&z<g.length&&!layers.some(row=>Math.abs(row.z-z)<1e-8))layers.push({z,trim:false});
   layers.sort((a,b)=>a.z-b.z);
   if(edge) {
@@ -48,7 +51,7 @@ function helicalGeometry(g,female,quality=144) {
       const {z,trim}=layers[j];
       for(let i=0;i<sides;i++){
         const a=angles[i];
-        const originalR=female?(inner?leadRadius(g,radius(g,z,a)+g.clearance,z,true):rimRadius(g.diameter/2+g.clearance+g.wall,rimC,z,false)):(inner?rimRadius(g.bore/2,rimC,z,true):leadRadius(g,radius(g,z,a),z,false));
+        const originalR=female?(inner?leadRadius(g,radius(g,z,a)+g.clearance,z,true):rim(g.diameter/2+g.clearance+g.wall,z,false)):(inner?rim(g.bore/2,z,true):leadRadius(g,radius(g,z,a),z,false));
         const r=notchedRadius(originalR,a,trim,inner);
         pts.push(r*Math.cos(a),r*Math.sin(a),z);
       }

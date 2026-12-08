@@ -1,5 +1,5 @@
 import { normalizeConfig, importConfig, exportConfig, readStore, writeStore } from './presets.js';
-import { chamferKeys,chamferLabels,chamferMax,chamferError,clipProfile,rimRadius,leadSections } from './chamfer.js';
+import { chamferKeys,chamferLabels,chamferMax,chamferError,chamferAtTop,clipProfile,rimRadius,leadSections } from './chamfer.js';
 import { alignmentMarks, alignmentMarkMax, markError } from './alignment-mark.js';
 import { estimateStrength } from './strength.js';
 import { dimensions, dimValue, editDimension, fitLockedOuter, lockedDiameterRange } from './direct-dim.js';
@@ -11,7 +11,7 @@ import { installSectionCorners } from './section-corners.js';
 const $ = id => document.getElementById(id);
 const num = (n, digits = 2) => Number(n).toFixed(digits);
 const mm = n => num(n) + ' <small>mm</small>';
-const geometryDefaults = Object.freeze({diameter:30,pitch:4,depth:1,bore:0,wall:2.8,length:12,flankDeg:50,clearance:.20,maleChamfer:0,femaleChamfer:0,maleBoreChamfer:0,femaleOuterChamfer:0});
+const geometryDefaults = Object.freeze({diameter:30,pitch:4,depth:1,bore:0,wall:2.8,length:12,flankDeg:50,clearance:.20,...Object.fromEntries(chamferKeys.map(key=>[key,0]))});
 const printDefaults = Object.freeze({material:'PLA',nozzle:.4,lineWidth:.45,layerHeight:.2,wallCount:3,infill:20});
 const geoFields = [
   ['diameter','螺纹基准直径','mm',6,150,.1,'以公牙大径为基准，内外牙联动整体移径，Δ 与单边间隙不变'],
@@ -183,11 +183,11 @@ function renderPrint() {
     mode.textContent = p.error || '几何参数无效，暂停估算。';
     return;
   }
-  const relief=(geometry.maleChamfer||0)+(geometry.femaleChamfer||0);
+  const relief=['maleChamfer','femaleChamfer','maleRearChamfer','femaleRearChamfer'].reduce((sum,key)=>sum+geometry[key],0);
   const result = estimateStrength({...geometry,length:geometry.length-relief},p);
   if(geometry.alignmentMark)result.warnings.push('对位凹点的局部应力未校核。');
   if(relief)result.warnings.push('完整牙长度已扣除入口倒角；未校核倒角局部强度。');
-  if(geometry.maleBoreChamfer||geometry.femaleOuterChamfer)result.warnings.push('未校核通孔口或母环外缘倒角处削薄后的局部强度。');
+  if(chamferKeys.some(key=>/Bore|Outer/.test(key)&&geometry[key]))result.warnings.push('未校核通孔口或母环外缘倒角处削薄后的局部强度。');
   const defaults = estimateStrength(geometry,{...p,axialStrength:undefined,shearStrength:undefined}).constants;
   if (defaults) {
     $('axialStrength').placeholder = defaults.axial;
@@ -280,13 +280,14 @@ function renderMotion() {
     const p=profilePoints(g,0,g.length,side===1?0:g.pitch/2).map(([z,q])=>[z,q+g.clearance]);
     return clipProfile(p,g,0,true);
   };
-  const circular = (side,z,r,c,inner)=>[
-    [side*rimRadius(r,c,0,inner),z],
-    ...(c>0?[[side*r,z+c]]:[]),
-    [side*r,z+g.length],
+  const circular = (side,z,r,low,high,inner)=>[
+    [side*rimRadius(r,low,0,inner),z],
+    ...(low>0?[[side*r,z+low]]:[]),
+    ...(high>0?[[side*r,z+g.length-high]]:[]),
+    [side*rimRadius(r,high,0,inner),z+g.length],
   ];
-  const outside = side=>circular(side,0,out,g.femaleOuterChamfer,false);
-  const boreEdge = side=>circular(side,travel,g.bore/2,g.maleBoreChamfer,true);
+  const outside = side=>circular(side,0,out,g.femaleOuterChamfer,g.femaleOuterEntryChamfer,false);
+  const boreEdge = side=>circular(side,travel,g.bore/2,g.maleBoreChamfer,g.maleBoreRearChamfer,true);
   const femaleHalf = side => {
     const cut = femaleProfile(side).map(([z,q])=>[side*q,z]);
     return [...outside(side),...cut.reverse()];
@@ -322,8 +323,8 @@ function renderMotion() {
     onOutline('maleMajor',-1,'male-flank',left,true),
     onOutline('femaleInner',1,'female-flank',right,true),
     ...(g.bore>0?[-1,1].map(side=>onOutline('bore',side,side<0?'left-bore':'right-bore',boreEdge(side),side<0)):[]),
-    ...[-1,1].map(side=>onOutline('length',1,side<0?'left-top-ring':'right-top-ring',[[side*out,g.length],[fTop(side),g.length]],side<0,'female-dim')),
-    ...(g.bore>0?[left,maleRight].map((e,j)=>onOutline('length',1,'top-male-'+j,[[e.at(-1)[0],zM],[(j===0?-1:1)*g.bore/2,zM]])):
+    ...[-1,1].map(side=>onOutline('length',1,side<0?'left-top-ring':'right-top-ring',[outside(side).at(-1),[fTop(side),g.length]],side<0,'female-dim')),
+    ...(g.bore>0?[left,maleRight].map((e,j)=>onOutline('length',1,'top-male-'+j,[[e.at(-1)[0],zM],boreEdge(j===0?-1:1).at(-1)])):
       [onOutline('length',1,'top-male',[[left.at(-1)[0],zM],[maleRight.at(-1)[0],zM]])]),
   ].join('');
   const controls=[];
@@ -340,14 +341,25 @@ function renderMotion() {
   for(const side of [-1,1]){
     const male=side===1?maleRight:left;
     const female=femaleProfile(side).map(([z,r])=>[side*r,z]);
-    const c=g.maleChamfer, d=g.femaleChamfer;
-    handles('maleChamfer',side,male[0],c>0?leadSections(male,z=>r-c+z-travel,travel,travel+c):[]);
-    handles('femaleChamfer',side,female.at(-1),d>0?leadSections(female,z=>r+g.clearance-g.depth+d-g.length+z,g.length-d,g.length):[]);
+    const leads=[
+      ['maleChamfer',male,travel,r,1,false],
+      ['maleRearChamfer',male,zM,r,1,true],
+      ['femaleRearChamfer',female,0,r+g.clearance-g.depth,-1,false],
+      ['femaleChamfer',female,g.length,r+g.clearance-g.depth,-1,true],
+    ];
+    for(const [key,profile,zEnd,R,sign,top] of leads){
+      const c=g[key];
+      const edge=z=>R-sign*(c-Math.abs(z-zEnd));
+      handles(key,side,top?profile.at(-1):profile[0],
+        c>0?leadSections(profile,edge,top?zEnd-c:zEnd,top?zEnd:zEnd+c):[]);
+    }
     const outer=outside(side);
     handles('femaleOuterChamfer',side,outer[0],g.femaleOuterChamfer>0?[outer.slice(0,2)]:[]);
+    handles('femaleOuterEntryChamfer',side,outer.at(-1),g.femaleOuterEntryChamfer>0?[outer.slice(-2)]:[]);
     if(g.bore>0){
       const inner=boreEdge(side);
       handles('maleBoreChamfer',side,inner[0],g.maleBoreChamfer>0?[inner.slice(0,2)]:[]);
+      handles('maleBoreRearChamfer',side,inner.at(-1),g.maleBoreRearChamfer>0?[inner.slice(-2)]:[]);
     }
   }
   section.innerHTML = sectionGrid.markup({scale,cx,base}) + datum +
@@ -475,7 +487,7 @@ sectionSvg.parentElement.addEventListener('pointerdown',e=>{
 sectionSvg.parentElement.addEventListener('pointermove',e=>{
   const d=dimensionDrag;
   if(!d||d.pointer!==e.pointerId)return;
-  const delta=d.axis==='chamfer' ? (d.key==='femaleChamfer' ? e.clientY-d.startY : d.startY-e.clientY) : d.axis==='length'?d.startY-e.clientY:e.clientX-d.startX;
+  const delta=d.axis==='chamfer' ? (chamferAtTop(d.key) ? e.clientY-d.startY : d.startY-e.clientY) : d.axis==='length'?d.startY-e.clientY:e.clientX-d.startX;
   if(!d.moved&&Math.abs(delta)<3)return;
   if(!d.moved){
     d.moved=true;
@@ -559,7 +571,7 @@ $('scrub').addEventListener('input',event => {
   renderMotion();
 });
 for (const [key] of geometryFields) $(key).addEventListener('input',()=>{
-  if(key==='bore'&&$(key).valueAsNumber===0)$('maleBoreChamfer').value='0';
+  if(key==='bore'&&$(key).valueAsNumber===0)for(const k of ['maleBoreChamfer','maleBoreRearChamfer'])$(k).value='0';
   renderGeometry();
 });
 for (const [key] of [...printFields,...overrides]) $(key).addEventListener('input',()=>{renderPrint();saveWorking();});

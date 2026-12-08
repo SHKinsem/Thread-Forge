@@ -11,6 +11,7 @@ export function installSectionCorners(svg) {
     const matrix = svg.getScreenCTM();
     const frame = layer.getBoundingClientRect(), clip = svg.getBoundingClientRect();
     const sx = frame.width / layer.clientWidth, sy = frame.height / layer.clientHeight;
+    const corners=[];
     for (const {id,x,y,end} of targets) {
       const button = controls.get(id);
       const a = matrix && projected(matrix,[x,y]);
@@ -24,7 +25,29 @@ export function installSectionCorners(svg) {
         const dx=(b.x-a.x)/sx, dy=(b.y-a.y)/sy;
         button.style.width = Math.hypot(dx,dy)+'px';
         button.style.setProperty('--slope',Math.atan2(dy,dx)+'rad');
+      } else corners.push({button,x:(a.x-frame.left)/sx,y:(a.y-frame.top)/sy});
+    }
+    // Adjacent rims can be closer than the touch target width on thin walls.
+    // Partition overlapping hit areas at their bisector, not DOM paint order.
+    for (const {button,x,y} of corners) {
+      const w=button.offsetWidth, h=button.offsetHeight;
+      let poly=[[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]];
+      for(const other of corners){
+        const dx=other.x-x,dy=other.y-y,d2=dx*dx+dy*dy;
+        if(d2<1e-6||Math.abs(dx)>=w||Math.abs(dy)>=h)continue;
+        const dist=([u,v])=>dx*u+dy*v-d2/2;
+        const next=[];
+        for(let i=0;i<poly.length;i++){
+          const a=poly[i],b=poly[(i+1)%poly.length],da=dist(a),db=dist(b);
+          if(da<=0)next.push(a);
+          if((da<0&&db>0)||(da>0&&db<0)){
+            const t=da/(da-db);
+            next.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);
+          }
+        }
+        poly=next;
       }
+      button.style.clipPath='polygon('+poly.map(([u,v])=>(u+w/2)+'px '+(v+h/2)+'px').join(',')+')';
     }
   }
   new ResizeObserver(place).observe(svg);
@@ -42,6 +65,7 @@ export function installSectionCorners(svg) {
         button.dataset.threadDim=key;
         button.dataset.dimAxis='chamfer';
         button.dataset.side=side;
+        button.dataset.tone=key.startsWith('female')?'female':'male';
         button.tabIndex=focusable?0:-1;
         layer.append(button);
         controls.set(id,button);
