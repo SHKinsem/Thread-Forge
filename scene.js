@@ -1,3 +1,4 @@
+import { leadRadius } from './chamfer.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 const TAU = 2 * Math.PI;
@@ -17,7 +18,7 @@ function helicalGeometry(g,female,quality=144) {
       const z=j*g.length/rows;
       for(let i=0;i<sides;i++){
         const a=i*TAU/sides;
-        const r=female?(inner?radius(g,z,a)+g.clearance:g.diameter/2+g.clearance+g.wall):(inner?g.bore/2:radius(g,z,a));
+        const r=female?(inner?leadRadius(g,radius(g,z,a)+g.clearance,z,true):g.diameter/2+g.clearance+g.wall):(inner?g.bore/2:leadRadius(g,radius(g,z,a),z,false));
         pts.push(r*Math.cos(a),r*Math.sin(a),z);
       }
     }

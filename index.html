@@ -36,6 +36,7 @@
           <div class="separator"></div>
           <p class="subhead">配合尺寸</p>
           <div class="field-stack" id="fit-fields"></div>
+          <div id="chamfer-fields" hidden></div>
           <div class="derived-row outer-dimension"><span>母环外径</span><span><output id="outer-value">36.00</output> mm</span><button id="outer-lock" type="button" aria-pressed="false" aria-label="锁定母环外径">锁定</button></div>
           <div class="derived-row"><span>对应直径差</span><span><output id="diametric">0.40</output> mm</span></div>
           <p class="error" id="geometry-error" role="status" hidden></p>
@@ -128,8 +129,9 @@
     <dl>
       <div><dt>修改尺寸</dt><dd>拖动轮廓边线；双击边线可精确输入。键盘也可聚焦尺寸边线后按 Enter。</dd></div>
       <div><dt>锁定尺寸</dt><dd>在左侧点「母环外径」旁的锁定。拖动螺纹基准径，壁厚会自动补偿。不合规的尺寸不会应用；解锁后可再拖外壁。</dd></div>
+      <div><dt>入口倒角</dt><dd>在剖面拖动公件底端或母环入口的菱形角点，往件内拖增大 45° 倒角。双击输入精确值，0 为取消。</dd></div>
       <div><dt>移动视图</dt><dd>拖动空白处平移，滚轮缩放。需要回到初始视图时点「适配」。</dd></div>
-      <div><dt>螺纹类型</dt><dd>单头右旋、对称梯形牙。360° 对应一个螺距，端面直切，没有导入口倒角。</dd></div>
+      <div><dt>螺纹类型</dt><dd>单头右旋、对称梯形牙。360° 对应一个螺距，倒角为 0 时两端直切。</dd></div>
       <div><dt>模型导出</dt><dd>默认选择公件和母环，下载为包含两个独立模型的 ZIP。也可只导出其中一件。</dd></div>
       <div><dt>打印与强度</dt><dd>按立轴放置估算。母环壁厚是 CAD 尺寸，墙线数是切片设置。拉脱结果不是额定载荷。</dd></div>
     </dl>

@@ -1,7 +1,8 @@
 import {
-  assembleWire, cast, genericSweep, getOC, makeBSplineApproximation,
+  assembleWire, cast, draw, genericSweep, getOC, makeBSplineApproximation,
   makeCylinder, makeHelix, makeLine, makeThreePointArc, measureVolume, setOC,
 } from 'replicad';
+import { chamferError } from './chamfer.js';
 import openCascade from 'replicad-opencascadejs/src/replicad_single.js';
 
 const TAU = 2 * Math.PI;
@@ -29,6 +30,8 @@ export function deriveCad(p) {
   if (!Number.isFinite(bore) || bore < 0 || bore >= diameter-2*depth) {
     throw new RangeError('公件通孔直径须为 0（实心）或小于公牙小径的正数。');
   }
+  const leadError=chamferError({...p,bore});
+  if(leadError) throw new RangeError(leadError.error);
   const crest = .2*pitch;
   const run = depth*Math.tan(flankDeg*Math.PI/180);
   const land = pitch-crest-2*run;
@@ -110,6 +113,28 @@ export function profileArea(g, offset) {
   return Math.PI/g.pitch*(g.crest*R*R+g.land*r*r+2*g.run*(R*R+R*r+r*r)/3);
 }
 
+function trimLead(solid,g,female,c) {
+  const eps=.02, lip=g.R+g.clearance-g.depth;
+  const points=female
+    ? [[0,g.length-c-eps],[lip-eps,g.length-c-eps],[lip+c+eps,g.length+eps],[0,g.length+eps]]
+    : [[g.R-c-eps,-eps],[g.R+eps,c+eps],[g.R+1,c+eps],[g.R+1,-eps]];
+  const pen=draw(points[0]);
+  points.slice(1).forEach(p=>pen.lineTo(p));
+  const sketch=pen.close().sketchOnPlane('XZ');
+  let cutter, result, out;
+  try {
+    cutter=sketch.revolve([0,0,1]);
+    result=solid.cut(cutter);
+    out=oneValidSolid(result);
+    const remove=measureVolume(solid)-measureVolume(out);
+    const limit=Math.PI*(female?g.outer**2:g.R**2)*(c+eps);
+    if(!Number.isFinite(remove)||remove<=1e-8||remove>limit) {
+      out.delete();throw new Error('未能生成有效入口倒角。');
+    }
+    return out;
+  } finally { cutter?.delete();result?.delete(); }
+}
+
 export function buildSolid(g, part) {
   if (part !== 'male' && part !== 'female') throw new Error('请选择公件或母件。');
   const female = part === 'female';
@@ -153,7 +178,10 @@ export function buildSolid(g, part) {
       solid.delete();
       throw new Error('生成模型的体积与理论牙型不符，已停止导出。请调整牙型参数。');
     }
-    return solid;
+    const lead=(female?g.femaleChamfer:g.maleChamfer)??0;
+    if (!lead) return solid;
+    try { return trimLead(solid,g,female,lead); }
+    finally { solid.delete(); }
   } finally {
     for (const handle of [result,stock,bore]) handle?.delete();
   }
@@ -179,7 +207,9 @@ export function exportCad(params, format, part) {
         : solid.blobSTL({binary:true,tolerance:.025,angularTolerance:.18});
       checkFile(blob,format);
       const holeLabel = piece === 'male' && g.bore > 0 ? `-B${g.bore}` : '';
-      return {name:`${stem}-${label}-${descriptor}${holeLabel}.${format}`,blob};
+      const lead=piece==='male'?g.maleChamfer:g.femaleChamfer;
+      const leadLabel=lead?`-C${lead}`:'';
+      return {name:`${stem}-${label}-${descriptor}${holeLabel}${leadLabel}.${format}`,blob};
     } finally { solid.delete(); }
   });
 }

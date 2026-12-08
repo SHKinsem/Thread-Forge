@@ -5,7 +5,7 @@ export function normalizeConfig(input, schema) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('配置必须是对象。');
   const result = {};
   for (const [key, rule] of Object.entries(schema)) {
-    const value = input[key];
+    const value = input[key]===undefined && rule.defaultValue!==undefined ? rule.defaultValue : input[key];
     if (rule.nullable && (value === null || value === undefined)) {
       result[key] = null;
       continue;

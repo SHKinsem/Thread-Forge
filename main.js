@@ -1,4 +1,5 @@
 import { normalizeConfig, importConfig, exportConfig, readStore, writeStore } from './presets.js';
+import { chamferKeys,chamferLabels,chamferMax,chamferError,clipProfile } from './chamfer.js';
 import { estimateStrength } from './strength.js';
 import { dimensions, dimValue, editDimension, fitLockedOuter, lockedDiameterRange } from './direct-dim.js';
 import { renderToothDetail } from './tooth-detail.js';
@@ -8,7 +9,7 @@ import { installSectionGrid } from './section-grid.js';
 const $ = id => document.getElementById(id);
 const num = (n, digits = 2) => Number(n).toFixed(digits);
 const mm = n => num(n) + ' <small>mm</small>';
-const geometryDefaults = Object.freeze({diameter:30,pitch:4,depth:1,bore:0,wall:2.8,length:12,flankDeg:50,clearance:.20});
+const geometryDefaults = Object.freeze({diameter:30,pitch:4,depth:1,bore:0,wall:2.8,length:12,flankDeg:50,clearance:.20,maleChamfer:0,femaleChamfer:0});
 const printDefaults = Object.freeze({material:'PLA',nozzle:.4,lineWidth:.45,layerHeight:.2,wallCount:3,infill:20});
 const geoFields = [
   ['diameter','螺纹基准直径','mm',6,150,.1,'以公牙大径为基准，内外牙联动整体移径，Δ 与单边间隙不变'],
@@ -22,6 +23,8 @@ const fitFields = [
   ['length','螺纹段长度','mm',2,100,.1,'公件和母环取相同轴向长度'],
   ['clearance','单边径向间隙','mm',0,2,.01,'公母件同相位下的径向间距，非牙侧法向间距'],
 ];
+const chamferFields = chamferKeys.map(key=>[key,chamferLabels[key],'mm',0,10,.01,'45° 入口倒角']);
+const geometryFields = [...geoFields,...fitFields,...chamferFields];
 const printFields = [
   ['nozzle','喷嘴直径','mm',.15,1.5,.01,'用于检查线宽、层高是否匹配，不直接计入拉脱估算'],
   ['lineWidth','挤出线宽','mm',.15,1.8,.01,'切片器为轮廓采用的名义挤出线宽'],
@@ -54,6 +57,7 @@ function mountFields(id, fields, defaults) {
 }
 mountFields('geometry-fields',geoFields,geometryDefaults);
 mountFields('fit-fields',fitFields,geometryDefaults);
+mountFields('chamfer-fields',chamferFields,geometryDefaults);
 mountFields('print-fields',printFields,printDefaults);
 const overrides = [
   ['axialStrength','层间拉伸强度','MPa',.1,120,.1,'可选；用实测且同向的打印件参数覆盖示例值'],
@@ -78,12 +82,12 @@ function readFields(fields) {
 }
 function rootWidth(g) { return .8 * g.pitch - 2 * g.depth * Math.tan(g.flankDeg * Math.PI / 180); }
 function readGeometry() {
-  const g = readFields(geoFields.concat(fitFields));
+  const g = readFields(geometryFields);
   if (g.error) return g;
   return resolveGeometry(g);
 }
 function validateGeometry(g) {
-  for(const [key,label,,min,max] of geoFields.concat(fitFields)) {
+  for(const [key,label,,min,max] of geometryFields) {
     if(!Number.isFinite(g[key]) || g[key]<min || g[key]>max) return {error:`${label}需在 ${min}–${max} 之间。`,keys:[key]};
   }
   if (g.diameter / 2 - g.depth <= 0) return {error:'牙高必须小于公牙大径的一半。',keys:['diameter','depth']};
@@ -91,7 +95,7 @@ function validateGeometry(g) {
   if (rootWidth(g) < .02) return {error:'牙底平段须至少 0.02 mm。增大螺距、降低牙高或减小牙侧角。',keys:['pitch','depth','flankDeg']};
   if (g.length/g.pitch > 16) return {error:'当前最多支持 16 圈螺纹。缩短螺纹段或增大螺距。',keys:['length','pitch']};
   if (g.clearance >= g.depth) return {error:'径向间隙必须小于牙高，否则牙型不能啮合。',keys:['clearance','depth']};
-  return g;
+  return chamferError(g) ?? g;
 }
 function resolveGeometry(g) {
   const constrained = fitLockedOuter(g,lockedOuter,minWall,maxWall);
@@ -164,7 +168,9 @@ function renderPrint() {
     mode.textContent = p.error || '几何参数无效，暂停估算。';
     return;
   }
-  const result = estimateStrength(geometry,p);
+  const relief=(geometry.maleChamfer||0)+(geometry.femaleChamfer||0);
+  const result = estimateStrength({...geometry,length:geometry.length-relief},p);
+  if(relief)result.warnings.push('完整牙长度已扣除入口倒角；未校核倒角局部强度。');
   const defaults = estimateStrength(geometry,{...p,axialStrength:undefined,shearStrength:undefined}).constants;
   if (defaults) {
     $('axialStrength').placeholder = defaults.axial;
@@ -253,16 +259,20 @@ function renderMotion() {
   const Y = z => base-z*scale;
   const pt = (q,z) => num(X(q))+','+num(Y(z));
   const makePoly = pts => pts.map(([q,z]) => pt(q,z)).join(' ');
+  const femaleProfile = (side, raw=false) => {
+    const p=profilePoints(g,0,g.length,side===1?0:g.pitch/2).map(([z,q])=>[z,q+g.clearance]);
+    return raw?p:clipProfile(p,g,0,true);
+  };
   const femaleHalf = side => {
-    const phase = side === 1 ? 0 : g.pitch/2;
-    const cut = profilePoints(g,0,g.length,phase).map(([z,q])=>[side*(q+g.clearance),z]);
+    const cut = femaleProfile(side).map(([z,q])=>[side*q,z]);
     return [[side*out,0],[side*out,g.length],...cut.reverse()];
   };
   const theta = 2*Math.PI*turns;
-  const maleHalf = side => {
+  const maleHalf = (side,raw=false) => {
     const thetaCut = side === 1 ? 0 : Math.PI;
     const phase = ((thetaCut-theta)/(2*Math.PI))*g.pitch + travel;
-    return profilePoints(g,travel,travel+g.length,phase).map(([z,q])=>[side*q,z]);
+    const p=profilePoints(g,travel,travel+g.length,phase);
+    return (raw?p:clipProfile(p,g,travel,false)).map(([z,q])=>[side*q,z]);
   };
   const male = [...maleHalf(1),...maleHalf(-1).reverse()];
   const maleCut = g.bore > 0
@@ -292,11 +302,24 @@ function renderMotion() {
     ...(g.bore>0?[left,maleRight].map((e,j)=>onOutline('length',1,'top-male-'+j,[[e.at(-1)[0],zM],[(j===0?-1:1)*g.bore/2,zM]])):
       [onOutline('length',1,'top-male',[[left.at(-1)[0],zM],[maleRight.at(-1)[0],zM]])]),
   ].join('');
+  const corner=(key,side,rawR,r,z)=>{
+    const x=num(X(side*r)), y=num(Y(z));
+    const name=chamferLabels[key];
+    return `<g class="chamfer-handle ${key==='femaleChamfer'?'female-dim':'male-dim'} ${g[key]>0?'is-set':''}" role="button" tabindex="0"
+      aria-label="${name}；当前 ${num(g[key])} 毫米" data-thread-dim="${key}" data-dim-axis="chamfer" data-side="${side}">
+      <title>${name}：拖动调整，双击输入</title>
+      <line x1="${num(X(side*rawR))}" y1="${y}" x2="${x}" y2="${y}" class="chamfer-leader"/>
+      <circle cx="${x}" cy="${y}" r="10" class="chamfer-hit"/>
+      <path d="M${x} ${Number(y)-4}l4 4-4 4-4-4Z" class="chamfer-grip"/>
+    </g>`;
+  };
+  const corners=corner('maleChamfer',1,maleHalf(1,true)[0][0],maleRight[0][0],travel)
+    +corner('femaleChamfer',-1,femaleProfile(-1,true).at(-1)[1],femaleProfile(-1).at(-1)[1],g.length);
   section.innerHTML = sectionGrid.markup({scale,cx,base}) + datum +
     `<polygon points="${makePoly(femaleHalf(-1))}" class="part female-part"/><polygon points="${makePoly(femaleHalf(1))}" class="part female-part"/>
      ${maleCut}
      <path class="center-line on-part" d="M${cx} ${Y(travel)-2}V${Y(travel+g.length)+2}"/>
-     ${outlines}
+     ${outlines}${corners}
      ${travel > 0.05 ? `<path class="rot-arrow" d="M${cx-18} ${arcTop+3}a18 6 0 1 1 36 0l-5.5 -2.5m5.5 2.5 1.5 -5.5"/>` : ''}`;
   if(currentView==='tooth') renderToothDetail($('tooth-svg'),g,activeDimension);
   if (currentView === '3d' && scene) {
@@ -368,7 +391,7 @@ function showDimension(key, focus=true){
     : key === 'maleMajor' && lockedOuter !== null ? '母环外径不变，壁厚自动补偿。' : dimensions[key].hint;
   dimensionInput.readOnly=lockedEdge;
   dimensionForm.querySelector('[type=submit]').disabled=lockedEdge;
-  dimensionInput.value=num(dimValue(geometry,key));
+  dimensionInput.value=chamferKeys.includes(key) ? String(dimValue(geometry,key)) : num(dimValue(geometry,key));
   dimensionForm.hidden=false;dimensionError.hidden=true;
   renderMotion();
   if(focus){dimensionInput.focus();dimensionInput.select();}
@@ -378,7 +401,7 @@ function applyDimension(key,value,base=geometry) {
   const next=lockedOuter !== null && key === 'femaleOuter' ? {error:'母环外径已锁定。'}
     : candidate ? resolveGeometry(candidate) : {error:'请输入有效的尺寸。'};
   if(next.error){dimensionError.textContent=next.error;dimensionError.hidden=false;return false;}
-  for(const [name] of geoFields.concat(fitFields)) $(name).value=lockedOuter!==null ? next[name]*(Number($(name).dataset.measureFactor)||1) : Number((next[name]*(Number($(name).dataset.measureFactor)||1)).toFixed(6));
+  for(const [name] of geometryFields) $(name).value=lockedOuter!==null ? next[name]*(Number($(name).dataset.measureFactor)||1) : Number((next[name]*(Number($(name).dataset.measureFactor)||1)).toFixed(6));
   dimensionError.hidden=true; renderGeometry(); return true;
 }
 dimensionForm.addEventListener('submit',event=>{
@@ -393,7 +416,7 @@ const dragValue=$('direct-dim-live');
 const svgCameras=['section-svg','tooth-svg'].map(id=>installSvgCamera($(id),{onClearInteraction:()=>{if(activeDimension)closeDimension();}}));
 function updateDragValue(e,d,valid){
   const name=dimensions[d.key].name, value=dimValue(geometry,d.key);
-  const direct=d.key==='length'?'':'Ø ';
+  const direct=d.axis==='chamfer'?'C ':d.key==='length'?'':'Ø ';
   dragValue.textContent=`${name} · ${direct}${num(value)} mm${valid?'':' · 已到限制'}`;
   const box=sectionSvg.parentElement.getBoundingClientRect();
   dragValue.hidden=false;
@@ -409,13 +432,13 @@ sectionSvg.addEventListener('pointerdown',e=>{
   const key=handle.dataset.threadDim;
   const axis=handle.dataset.dimAxis||'diameter';
   dimensionDrag={pointer:e.pointerId,key,axis,base:{...geometry},startX:e.clientX,startY:e.clientY,scale:profileScale,
-    screenScale:axis==='length'?Math.hypot(tr.c,tr.d):Math.hypot(tr.a,tr.b),
+    screenScale:axis!=='diameter'?Math.hypot(tr.c,tr.d):Math.hypot(tr.a,tr.b),
     side:Number(handle.dataset.side),moved:false,travel:progress*(geometry.length+.55*geometry.pitch)};
 });
 sectionSvg.addEventListener('pointermove',e=>{
   const d=dimensionDrag;
   if(!d||d.pointer!==e.pointerId)return;
-  const delta=d.axis==='length'?d.startY-e.clientY:e.clientX-d.startX;
+  const delta=d.axis==='chamfer' ? (d.key==='maleChamfer' ? d.startY-e.clientY : e.clientY-d.startY) : d.axis==='length'?d.startY-e.clientY:e.clientX-d.startX;
   if(!d.moved&&Math.abs(delta)<3)return;
   if(!d.moved){
     d.moved=true;
@@ -423,9 +446,9 @@ sectionSvg.addEventListener('pointermove',e=>{
     sectionSvg.setPointerCapture(e.pointerId);
   }
   e.preventDefault();
-  const raw=dimValue(d.base,d.key)+(d.axis==='length'?1:2*d.side)*delta/(d.scale*d.screenScale);
+  const raw=dimValue(d.base,d.key)+(d.axis!=='diameter'?1:2*d.side)*delta/(d.scale*d.screenScale);
   const requested=sectionGrid.snap(Math.round(raw*100)/100,d.axis);
-  let next=requested;
+  let next=d.axis==='chamfer' ? Math.max(0,Math.min(chamferMax(d.base,d.key),requested)) : requested;
   if (lockedOuter !== null && ['maleMajor','maleMinor'].includes(d.key)) {
     const offset=d.key==='maleMinor' ? 2*d.base.depth : 0;
     const [min,max]=lockedDiameterRange(d.base,lockedOuter,minWall,maxWall);
@@ -463,7 +486,7 @@ $('tooth-svg').addEventListener('keydown',e=>{
   const field=e.target.closest('[data-tooth-field]');
   if(field&&['Enter',' '].includes(e.key)){e.preventDefault();showDimension(field.dataset.toothField);}
 });
-for(const [key] of geoFields.concat(fitFields)){
+for(const [key] of geometryFields){
   $(key).addEventListener('focus',()=>{if(currentView==='tooth'&&!dimensionDrag){closeDimension(false);activeDimension=key;renderMotion();}});
 }
 $('animate').addEventListener('click',() => {
@@ -498,7 +521,7 @@ $('scrub').addEventListener('input',event => {
   target = progress > .5 ? 0 : 1;
   renderMotion();
 });
-for (const [key] of [...geoFields,...fitFields]) $(key).addEventListener('input',renderGeometry);
+for (const [key] of geometryFields) $(key).addEventListener('input',renderGeometry);
 for (const [key] of [...printFields,...overrides]) $(key).addEventListener('input',()=>{renderPrint();saveWorking();});
 $('material').addEventListener('change',()=>{renderPrint();saveWorking();});
 $('part').addEventListener('change',saveWorking);
@@ -601,11 +624,12 @@ $('help-open').onclick=()=>$('help-dialog').showModal();
 $('help-close').onclick=()=>$('help-dialog').close();
 const presetDialog = $('presets-dialog');
 const presetStatus = $('presets-status');
-const presetFields = [...geoFields,...fitFields,...printFields,...overrides];
+const presetFields = [...geometryFields,...printFields,...overrides];
 const presetSchema = Object.fromEntries(presetFields.map(([key,, ,min,max,step])=>[key,{
   min,max,integer:step===1&&key!=='flankDeg',
   optional:overrides.some(([k])=>k===key)
 }]));
+for (const key of chamferKeys) presetSchema[key].defaultValue=0;
 presetSchema.lockedOuter={nullable:true,min:7,max:194};
 for(const key of ['material','part']) presetSchema[key]={options:Array.from($(key).options, o=>o.value)};
 function readConfig() {

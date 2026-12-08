@@ -2,6 +2,8 @@ export const dimensions = {
   maleMajor:{name:'螺纹基准直径',unit:'mm',hint:'以公牙大径为基准。公母牙联动，大小径差 Δ、壁厚、间隙、通孔保持不变。'},
   maleMinor:{name:'牙根径',unit:'mm',hint:'由基准直径减去 Δ 得出。'},
   bore:{name:'公件通孔',unit:'mm',hint:'沿公件中心贯通，填 0 保留实心。'},
+  maleChamfer:{name:'公件入口倒角',unit:'mm',hint:'45° 等边倒角，设为 0 取消。'},
+  femaleChamfer:{name:'母环入口倒角',unit:'mm',hint:'45° 等边倒角，设为 0 取消。'},
   femaleOuter:{name:'母环外径',unit:'mm',hint:'只改母环最薄壁厚，不改牙面配合。'},
   femaleInner:{name:'母牙最小孔径',unit:'mm',hint:'保持母环外径；单边间隙和壁厚随之调整。'},
   pitch:{name:'螺距',unit:'mm',hint:'单头螺纹每转一圈的轴向行程。'},

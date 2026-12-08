@@ -37,3 +37,9 @@
 .direct-dim-live{position:absolute;z-index:9;max-width:calc(100% - 16px);background:#151f2b;border:1px solid #8bc7cf;border-radius:6px;padding:6px 9px;color:#e5fbff;font:600 12px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none;box-shadow:0 5px 16px #0008;white-space:nowrap}
 .direct-dim-live[hidden]{display:none}
 #section-svg .dimension-locked .dim-outline-hit{cursor:not-allowed}
+
+#section-svg .chamfer-hit{fill:transparent;pointer-events:all;cursor:ns-resize;touch-action:none}
+#section-svg .chamfer-grip{fill:#19242b;stroke:#8ec9dd;stroke-width:1.1;pointer-events:none;vector-effect:non-scaling-stroke}
+#section-svg .chamfer-handle[data-thread-dim=femaleChamfer] .chamfer-grip{stroke:#cbb6da}
+#section-svg .chamfer-handle:is(:hover,:focus-visible,.is-set) .chamfer-grip{fill:var(--amber);stroke:#ffe2af}
+#section-svg .chamfer-leader{stroke:#c9a975;opacity:.6;stroke-dasharray:2 2;pointer-events:none;vector-effect:non-scaling-stroke}

@@ -165,3 +165,22 @@ test('hollow STL has a clear axis, closed orientable walls and the expected net 
   if (process.env.THREAD_CAD_QA_DIR)
     await writeFile(join(process.env.THREAD_CAD_QA_DIR,name),new Uint8Array(bytes));
 });
+
+test('both lead-ins export actual conical faces and watertight STL',async()=>{
+  const changed={...config,maleChamfer:.8,femaleChamfer:1.25,bore:12};
+  const g=deriveCad(changed), original=deriveCad({...changed,maleChamfer:0,femaleChamfer:0});
+  assert.throws(()=>deriveCad({...changed,femaleChamfer:4}),/倒角/);
+  for (const piece of ['male','female']) {
+    const a=buildSolid(original,piece), b=buildSolid(g,piece);
+    assert.ok(measureVolume(a)-measureVolume(b)>1);
+    assert.ok(b.faces.some(f=>f.geomType==='CONE'));
+    const step=await b.blobSTEP().text();
+    assert.match(step,/CONICAL_SURFACE/);
+    const restored=await importSTEP(new Blob([step]));
+    assert.ok(Math.abs(measureVolume(restored)-measureVolume(b))<.03);
+    const mesh=meshInfo(await b.blobSTL({binary:true,tolerance:.025,angularTolerance:.18}).arrayBuffer());
+    assert.ok(Math.abs(mesh.zMin)<.002 && Math.abs(mesh.zMax-g.length)<.002);
+    assert.equal(mesh.axisHits,0);
+    [a,b,restored].forEach(o=>o.delete());
+  }
+});
