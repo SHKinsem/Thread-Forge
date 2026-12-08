@@ -14,11 +14,10 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="wordmark" href="./" aria-label="Thread Forge 首页">
+    <h1 class="brand-heading"><a class="wordmark" href="./" aria-label="Thread Forge 首页">
       <span class="mark" aria-hidden="true"><svg viewBox="0 0 28 28"><path d="M6 7h16L6 14h16L6 21h16" /></svg></span>
       <span>THREAD<span class="word-suffix"> FORGE</span></span>
-    </a>
-    <h1 id="title">打印螺纹工作台</h1>
+    </a></h1>
     <div class="top-workbench"><button type="button" id="help-open">操作说明</button><button type="button" id="presets-open">配置</button></div>
   </header>
 
@@ -104,13 +103,12 @@
         </div>
       </aside>
 
-      <section class="panel exports" aria-labelledby="export-heading">
-        <div class="export-heading">
-          <div class="export-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v10m-4-4 4 4 4-4M5 15v5h14v-5"/></svg></div>
-          <h2 id="export-heading">导出模型</h2>
+      <section class="exports" aria-label="导出模型">
+        <div class="export-controls">
+          <select id="part" aria-label="导出部件"><option value="both">公件 + 母环</option><option value="male">公件</option><option value="female">母环</option></select>
+          <button type="button" id="export-stl" class="button-secondary" aria-label="下载 STL">STL</button>
+          <button type="button" id="export-step" class="button-primary" aria-label="下载 STEP">STEP</button>
         </div>
-        <div class="export-options"><label for="part">导出部件</label><select id="part"><option value="both">公件 + 母环</option><option value="male">只导出公件</option><option value="female">只导出母环</option></select></div>
-        <div class="export-actions"><button type="button" id="export-stl" class="button-secondary">下载 STL</button><button type="button" id="export-step" class="button-primary">下载 STEP</button></div>
         <div id="export-status" class="export-status" aria-live="polite"></div>
       </section>
     </section>
@@ -130,6 +128,7 @@
       <div><dt>修改尺寸</dt><dd>拖动轮廓边线；双击边线可精确输入。键盘也可聚焦尺寸边线后按 Enter。</dd></div>
       <div><dt>移动视图</dt><dd>拖动空白处平移，滚轮缩放。需要回到初始视图时点「适配」。</dd></div>
       <div><dt>螺纹类型</dt><dd>单头右旋、对称梯形牙。360° 对应一个螺距，端面直切，没有导入口倒角。</dd></div>
+      <div><dt>模型导出</dt><dd>默认选择公件和母环，下载为包含两个独立模型的 ZIP。也可只导出其中一件。</dd></div>
       <div><dt>打印与强度</dt><dd>按立轴放置估算。母环壁厚是 CAD 尺寸，墙线数是切片设置。拉脱结果不是额定载荷。</dd></div>
     </dl>
   </dialog>

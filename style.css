@@ -56,7 +56,7 @@ h1{margin:7px 0 5px;font-size:clamp(28px,3.15vw,46px);line-height:1.25;letter-sp
 .panel-body{padding:14px 15px 15px}
 .plain-btn{width:30px;height:30px;display:grid;place-items:center;color:var(--dim);border:1px solid #36383c;border-radius:6px}
 .plain-btn:hover{color:var(--text);border-color:#7b8186;background:#282a2e}
-.plain-btn svg,.motion-btn svg,.export-icon svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.plain-btn svg,.motion-btn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .subhead{margin:0 0 7px;color:var(--faint);font-size:11px;letter-spacing:.05em;font-weight:600}
 .field-stack{display:grid;gap:6px}
 .field,.material{display:flex;justify-content:space-between;align-items:center;gap:5px;color:#d1d3d6;font-size:13px}
@@ -149,13 +149,7 @@ summary:hover{color:var(--text)}
 .strength-inputs{margin-top:9px;display:grid;gap:6px}
 .strength-inputs .number-box {grid-template-columns:minmax(0,1fr) 31px}
 .strength-inputs input::placeholder{color:#78828a}
-.exports{grid-column:1/-1;display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:14px;padding:12px 15px}
-.export-heading{display:flex;align-items:center;gap:11px}
-.export-icon{width:38px;height:38px;border-radius:8px;border:1px solid #393c41;color:#bdc0c6;display:grid;place-items:center;background:#232529}
-.export-icon svg{width:20px;height:20px}
-.export-options{display:flex;align-items:center;gap:8px}
-.export-options label{color:var(--dim);font-size:12px;white-space:nowrap}
-.export-actions{display:flex;gap:7px}
+.exports{grid-column:1/-1;display:grid;align-items:center;row-gap:5px;padding:12px 15px}
 .button-primary,.button-secondary{border-radius:6px;border:1px solid var(--amber);padding:7px 12px;min-height:34px;background:var(--amber);color:#251b0f;font-size:12px;font-weight:730;white-space:nowrap}
 .button-primary:hover:enabled{background:#ffd69b;border-color:#ffd69b}
 .button-secondary{background:transparent;color:#e0e2e3;border-color:#4a4d52}
@@ -222,10 +216,6 @@ summary:hover{color:var(--text)}
   .readout{left:7px;right:7px;bottom:7px}
   .readout>div{padding:0 7px}
   .readout output{font-size:15px}
-  .exports{grid-template-columns:1fr auto;padding:9px 10px;gap:9px}
-  .export-actions{grid-column:1/-1}
-  .export-actions>button{flex:1}
-  .export-options label{display:none}
   .footer{display:grid;gap:4px}
 }
 @media (max-width:370px){
@@ -307,9 +297,7 @@ summary:hover{color:var(--text)}
   }
   .drawing .viewport {height:auto;min-height:0}
   .motion {min-height:42px;padding:clamp(6px,.85vh,10px) clamp(11px,1.1vw,18px)}
-  .exports {padding:clamp(6px,.82vh,10px) clamp(11px,1vw,18px);column-gap:14px;row-gap:5px}
-  .export-heading {gap:9px}
-  .export-icon {height:32px;width:32px}
+  .exports {padding:clamp(6px,.82vh,10px) clamp(11px,1vw,18px)}
   .footer {padding:clamp(3px,.55vh,7px) 0;font-size:9px}
 }
 @media (min-width:826px) and (max-width:1099px) and (hover:hover), (min-width:960px) and (max-width:1099px) and (min-height:540px) {

@@ -1,7 +1,7 @@
 /* A shared UI rhythm. The technical viewport grid is independent of this layout. */
 :root{--ui-gap:12px;--ui-pad:16px;--ui-control:36px;--ui-input-width:clamp(88px,7.5vw,116px);--dim:#b3bbc1;--faint:#9aa2aa}
-.topbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--ui-pad)}
-.topbar h1{border-left:1px solid #35383f;padding-left:var(--ui-pad);margin:0;font-size:clamp(14px,1.2vw,20px);line-height:1.2;letter-spacing:-.015em;white-space:nowrap}
+.topbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--ui-gap)}
+.topbar .brand-heading{margin:0}
 .top-workbench{gap:8px}
 #help-open,#help-close{font:inherit;font-size:.82rem;border:1px solid #56636a;border-radius:7px;padding:.42rem .72rem;color:#edf5f7;background:#242b30}
 #help-open:hover,#help-close:hover{border-color:#81c4cf;background:#293a41}
@@ -40,9 +40,12 @@
 .motion{margin:0;padding-inline:var(--ui-pad);gap:var(--ui-gap)}
 .scrub-labels{grid-template-columns:1fr auto}
 .scrub-labels span:nth-child(2){text-align:right;color:var(--faint);font:inherit}
-.exports{padding-inline:var(--ui-pad);column-gap:var(--ui-gap)}
-.export-heading{gap:8px}
-.export-icon{background:transparent;border:0}
+.exports{grid-template-columns:minmax(0,1fr);justify-items:end;padding-inline:0}
+.export-controls{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;max-width:100%}
+.export-controls select,.export-controls button{min-height:var(--ui-control)}
+.export-controls select{width:100%;min-width:0}
+.export-controls button{min-width:56px}
+.export-status{text-align:right;overflow-wrap:anywhere}
 @media (min-width:826px) and (hover:hover), (min-width:960px) and (min-height:540px){
   :root{--ui-pad:clamp(10px,1vw,18px);--app-bar:48px;--app-heading:48px}
   .layout{grid-template-rows:minmax(0,1fr)}
@@ -53,10 +56,8 @@
 }
 @media (max-width:570px){
   :root{--ui-pad:10px;--ui-gap:8px;--ui-control:33px;--ui-input-width:68px}
-  .topbar{grid-template-columns:minmax(0,1fr) auto;gap:8px}
-  .topbar h1{grid-column:1/-1;grid-row:2;border:0;padding:0 0 8px;font-size:16px}
-  .topbar{height:auto;padding-block:7px 0}
-  .top-workbench{grid-column:2;grid-row:1}
+  .topbar{height:auto;padding-block:7px}
+  .export-controls{width:100%}
   .geometry .field-stack{grid-template-columns:1fr}
   .drawing .panel-head h2{font-size:14px}
   .view-toggle button{padding-inline:6px}
