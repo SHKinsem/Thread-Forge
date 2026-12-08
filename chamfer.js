@@ -6,6 +6,17 @@ export const oppositeChamfer = {
 };
 export const chamferKeys = [...Object.keys(oppositeChamfer),...Object.values(oppositeChamfer)];
 export const chamferAtTop = key=>['femaleChamfer','maleRearChamfer','maleBoreRearChamfer','femaleOuterEntryChamfer'].includes(key);
+// Increasing C moves into material. Screen Y runs downwards; inner and
+// outer rims grow in opposite radial directions on the same half-section.
+export function chamferDragDirection(key,side) {
+  const inner = key.startsWith('maleBore') || (key.startsWith('female') && !key.startsWith('femaleOuter'));
+  const x = inner ? side : -side;
+  const y = chamferAtTop(key) ? 1 : -1;
+  return {x,y,cursor:x===y?'nwse-resize':'nesw-resize'};
+}
+export function chamferDragProjection(dx,dy,{x,y}) {
+  return (dx*x+dy*y)/(x*x+y*y);
+}
 export const chamferLabels = {
   maleChamfer:'公件旋入端外缘倒角',maleRearChamfer:'公件另一端外缘倒角',
   maleBoreChamfer:'公件旋入端通孔口倒角',maleBoreRearChamfer:'公件另一端通孔口倒角',

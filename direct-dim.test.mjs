@@ -29,3 +29,21 @@ near(small,-4.4); near(large,34.6);
 near(fitLockedOuter(e(g,'maleMajor',large),locked,.5,20).wall,.5);
 a.equal(fitLockedOuter(e(g,'maleMajor',large+.01),locked,.5,20),null);
 a.equal(fitLockedOuter(g,null,.5,20),g);
+
+import {chamferDragDirection, chamferDragProjection} from './chamfer.js';
+const chamferDirections = {
+  maleChamfer:[-1,-1], maleRearChamfer:[-1,1],
+  maleBoreChamfer:[1,-1], maleBoreRearChamfer:[1,1],
+  femaleChamfer:[1,1], femaleRearChamfer:[1,-1],
+  femaleOuterChamfer:[-1,-1], femaleOuterEntryChamfer:[-1,1],
+};
+for (const [key,[rightX,y]] of Object.entries(chamferDirections)) {
+  for (const side of [-1,1]) {
+    const x=rightX*side;
+    a.deepEqual(chamferDragDirection(key,side),{x,y,cursor:x===y?'nwse-resize':'nesw-resize'});
+    const d={x:x*5,y:y*5};
+    near(chamferDragProjection(d.x*2,d.y*2,d),2);
+    near(chamferDragProjection(-d.x*2,-d.y*2,d),-2);
+    near(chamferDragProjection(d.y,-d.x,d),0);
+  }
+}

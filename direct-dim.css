@@ -44,7 +44,7 @@
 .section-corner-layer>.section-corner{
   appearance:none;position:absolute;box-sizing:border-box;width:18px;height:18px;
   transform:translate(-50%,-50%);margin:0;padding:0;border:0;border-radius:50%;
-  background:transparent;box-shadow:none;outline:none;pointer-events:auto;cursor:ns-resize;
+  background:transparent;box-shadow:none;outline:none;pointer-events:auto;cursor:var(--chamfer-cursor);
   touch-action:none;forced-color-adjust:none;-webkit-tap-highlight-color:transparent;
 }
 .section-corner-layer>.section-corner[hidden]{display:none}
@@ -61,3 +61,7 @@
 }
 .section-bevel-edge::after{width:100%;height:1px;border-radius:0}
 @media(pointer:coarse){.section-corner-layer>.section-bevel-edge{height:16px}}
+
+/* While dragging, keep the same diagonal under pointer capture, even off the handle. */
+.viewport[style*="--chamfer-drag-cursor"],
+.viewport[style*="--chamfer-drag-cursor"] *{cursor:var(--chamfer-drag-cursor)!important}

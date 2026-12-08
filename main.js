@@ -1,5 +1,5 @@
 import { normalizeConfig, importConfig, exportConfig, readStore, writeStore } from './presets.js';
-import { chamferKeys,chamferLabels,chamferMax,chamferError,chamferAtTop,clipProfile,rimRadius,leadSections } from './chamfer.js';
+import { chamferKeys,chamferLabels,chamferMax,chamferError,chamferDragDirection,chamferDragProjection,clipProfile,rimRadius,leadSections } from './chamfer.js';
 import { alignmentMarks, alignmentMarkMax, markError } from './alignment-mark.js';
 import { estimateStrength } from './strength.js';
 import { dimensions, dimValue, editDimension, fitLockedOuter, lockedDiameterRange } from './direct-dim.js';
@@ -480,22 +480,33 @@ sectionSvg.parentElement.addEventListener('pointerdown',e=>{
   const tr=sectionSvg.getScreenCTM(); if(!tr)return;
   const key=handle.dataset.threadDim;
   const axis=handle.dataset.dimAxis||'diameter';
+  const side=Number(handle.dataset.side);
+  const direction=axis==='chamfer'?chamferDragDirection(key,side):null;
+  const diagonal=direction?{
+    x:profileScale*(tr.a*direction.x+tr.c*direction.y),
+    y:profileScale*(tr.b*direction.x+tr.d*direction.y),
+    cursor:direction.cursor,
+  }:null;
   dimensionDrag={pointer:e.pointerId,key,axis,base:{...geometry},startX:e.clientX,startY:e.clientY,scale:profileScale,
     screenScale:axis!=='diameter'?Math.hypot(tr.c,tr.d):Math.hypot(tr.a,tr.b),
-    side:Number(handle.dataset.side),moved:false,travel:progress*(geometry.length+.55*geometry.pitch)};
+    side,diagonal,moved:false,travel:progress*(geometry.length+.55*geometry.pitch)};
 });
 sectionSvg.parentElement.addEventListener('pointermove',e=>{
   const d=dimensionDrag;
   if(!d||d.pointer!==e.pointerId)return;
-  const delta=d.axis==='chamfer' ? (chamferAtTop(d.key) ? e.clientY-d.startY : d.startY-e.clientY) : d.axis==='length'?d.startY-e.clientY:e.clientX-d.startX;
-  if(!d.moved&&Math.abs(delta)<3)return;
+  const dx=e.clientX-d.startX,dy=e.clientY-d.startY;
+  const chamferDelta=d.diagonal?chamferDragProjection(dx,dy,d.diagonal):null;
+  const delta=d.axis==='length'?-dy:dx;
+  const projected=d.diagonal?chamferDelta*Math.hypot(d.diagonal.x,d.diagonal.y):delta;
+  if(!d.moved&&Math.abs(projected)<3)return;
   if(!d.moved){
     d.moved=true;
     stopAnimation();closeDimension(false);activeDimension=d.key;
     sectionSvg.setPointerCapture(e.pointerId);
+    if(d.diagonal)sectionSvg.parentElement.style.setProperty('--chamfer-drag-cursor',d.diagonal.cursor);
   }
   e.preventDefault();
-  const raw=dimValue(d.base,d.key)+(d.axis!=='diameter'?1:2*d.side)*delta/(d.scale*d.screenScale);
+  const raw=dimValue(d.base,d.key)+(chamferDelta??((d.axis==='diameter'?2*d.side:1)*delta/(d.scale*d.screenScale)));
   const requested=sectionGrid.snap(Math.round(raw*100)/100,d.axis);
   let next=d.axis==='chamfer' ? Math.max(0,Math.min(chamferMax(d.base,d.key),requested)) : requested;
   if (lockedOuter !== null && ['maleMajor','maleMinor'].includes(d.key)) {
@@ -510,6 +521,7 @@ function finishDrag(e){
   const d=dimensionDrag;
   if(!d||d.pointer!==e.pointerId)return;
   dimensionDrag=null;
+  if(d.diagonal)sectionSvg.parentElement.style.removeProperty('--chamfer-drag-cursor');
   if(sectionSvg.hasPointerCapture(e.pointerId))sectionSvg.releasePointerCapture(e.pointerId);
   if(d.moved){
     progress=Math.max(0,Math.min(1,d.travel/(geometry.length+.55*geometry.pitch)));

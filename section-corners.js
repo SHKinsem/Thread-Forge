@@ -1,3 +1,5 @@
+import {chamferDragDirection} from './chamfer.js';
+
 // Section affordances stay in screen space so wheel zoom never scales their paint.
 export function installSectionCorners(svg) {
   const layer = document.createElement('div');
@@ -64,6 +66,7 @@ export function installSectionCorners(svg) {
         button.className=end?'section-corner section-bevel-edge':'section-corner';
         button.dataset.threadDim=key;
         button.dataset.dimAxis='chamfer';
+        button.style.setProperty('--chamfer-cursor',chamferDragDirection(key,side).cursor);
         button.dataset.side=side;
         button.dataset.tone=key.startsWith('female')?'female':'male';
         button.tabIndex=focusable?0:-1;
