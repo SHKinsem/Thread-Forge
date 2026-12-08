@@ -7,7 +7,7 @@ const fs = require('node:fs/promises');
   for (const [width,height] of [[1440,900],[1024,768],[826,680],[390,840],[320,700]]) {
    const page = await browser.newPage({ viewport:{width,height}, acceptDownloads:true });
    const errors=[]; page.on('pageerror',e=>errors.push(e.message));
-   await page.goto('http://127.0.0.1:4173/Thread-Forge/',{waitUntil:'networkidle'});
+   await page.goto('http://127.0.0.1:4173/',{waitUntil:'networkidle'});
    await page.screenshot({path:'qa-screenshots/'+width+'.png',fullPage:true});
    const metrics = await page.evaluate(()=>{
     const selectors=['.topbar','.wordmark','#help-open','#presets-open','.workbench','.geometry','.drawing','.print','.drawing-head h2','.drawing-actions','.viewport','#section-svg','.readout','.motion','.exports','.export-controls','#part','#export-stl','#export-step'];
@@ -17,6 +17,9 @@ const fs = require('node:fs/promises');
    });
    console.log(JSON.stringify({width,metrics,errors}));
    if(width===1440){
+    const preview=await page.screenshot({type:'jpeg', quality:44, scale:'css'});
+    const encoded=preview.toString('base64');
+    for(let i=0;i<encoded.length;i+=5000)console.log('PREVIEW64',i,encoded.slice(i,i+5000));
     await page.locator('#help-open').click(); await page.locator('#help-dialog[open]').waitFor(); await page.locator('#help-close').click();
     await page.locator('#view-tooth').click(); await page.locator('#tooth-svg').waitFor();
     await page.locator('#view-section').click(); await page.locator('#section-svg').waitFor();
