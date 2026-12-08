@@ -36,3 +36,4 @@
 #section-svg .axial-edge .dim-outline-hit{cursor:ns-resize}
 .direct-dim-live{position:absolute;z-index:9;max-width:calc(100% - 16px);background:#151f2b;border:1px solid #8bc7cf;border-radius:6px;padding:6px 9px;color:#e5fbff;font:600 12px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none;box-shadow:0 5px 16px #0008;white-space:nowrap}
 .direct-dim-live[hidden]{display:none}
+#section-svg .dimension-locked .dim-outline-hit{cursor:not-allowed}

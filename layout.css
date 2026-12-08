@@ -27,6 +27,11 @@
 .separator,.print .separator{margin:var(--ui-gap) 0}
 .derived-row{display:grid;grid-template-columns:minmax(0,1fr) var(--ui-input-width);gap:8px;align-items:center;margin-top:8px;font-size:11px;color:var(--faint)}
 .derived-row>span:last-child{display:block;padding-right:8px;text-align:right;font:11px/1.3 var(--mono);color:var(--dim)}
+.outer-dimension{grid-template-columns:minmax(0,1fr) auto auto;min-height:30px;color:var(--text)}
+.outer-dimension output{font-family:var(--mono)}
+#outer-lock{min-height:29px;padding:3px 7px;border:1px solid #53565c;border-radius:5px;color:var(--dim);font:inherit;white-space:nowrap}
+#outer-lock[aria-pressed=true]{color:var(--amber);border-color:var(--amber);background:#31291f}
+#wall[readonly]{color:var(--faint);cursor:default}
 .print-note{margin-top:6px}
 .print-risk{padding:0;background:none;border:0;border-radius:0}
 .print-risk.warn{padding:8px;background:#2c2520;border:1px solid #4b3c33;border-radius:6px}
@@ -55,10 +60,12 @@
   :root{--ui-control:30px;--ui-gap:8px}
 }
 @media (max-width:570px){
-  :root{--ui-pad:10px;--ui-gap:8px;--ui-control:33px;--ui-input-width:68px}
+  :root{--ui-pad:10px;--ui-gap:8px;--ui-control:33px;--ui-input-width:86px}
   .topbar{height:auto;padding-block:7px}
   .export-controls{width:100%}
   .geometry .field-stack{grid-template-columns:1fr}
+  .number-box{grid-template-columns:minmax(0,1fr) 23px}
+  .material select{padding-right:17px}
   .drawing .panel-head h2{font-size:14px}
   .view-toggle button{padding-inline:6px}
   .legend{gap:5px}

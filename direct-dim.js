@@ -20,6 +20,16 @@ export function dimValue(g,key){
     default:return g[key];
   }
 }
+// For a fixed envelope, the radial wall is the dependent dimension.
+export function fitLockedOuter(g, outer, minWall, maxWall) {
+  if (outer === null) return g;
+  const wall = (outer - g.diameter) / 2 - g.clearance;
+  if (wall < minWall - 1e-9 || wall > maxWall + 1e-9) return null;
+  return {...g,wall:Math.min(maxWall, Math.max(minWall,wall))};
+}
+export function lockedDiameterRange(g, outer, minWall, maxWall) {
+  return [outer - 2 * (g.clearance + maxWall), outer - 2 * (g.clearance + minWall)];
+}
 export function editDimension(g,key,value){
   if(!dimensions[key]||!Number.isFinite(value)||value<0)return null;
   switch(key){

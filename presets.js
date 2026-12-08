@@ -6,6 +6,10 @@ export function normalizeConfig(input, schema) {
   const result = {};
   for (const [key, rule] of Object.entries(schema)) {
     const value = input[key];
+    if (rule.nullable && (value === null || value === undefined)) {
+      result[key] = null;
+      continue;
+    }
     if (Array.isArray(rule.options)) {
       if (!rule.options.includes(value)) throw Error('不支持的选项：' + key);
     } else if (!(rule.optional && value === null) &&

@@ -20,3 +20,10 @@ test('current configuration and 5 slots survive restart; invalid slots are isola
   assert.equal(result.slots[2],null);
   assert.equal(readStore(null,schema,verify).current,null);
 });
+
+test('older preset files omit the lock; newer ones preserve it',()=>{
+  const extended={...schema,lockedOuter:{nullable:true,min:7,max:194}};
+  assert.equal(importConfig(exportConfig(value),extended).lockedOuter,null);
+  assert.equal(importConfig(exportConfig({...value,lockedOuter:42}),extended).lockedOuter,42);
+  assert.throws(()=>importConfig(exportConfig({...value,lockedOuter:0}),extended));
+});

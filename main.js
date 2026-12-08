@@ -1,6 +1,6 @@
 import { normalizeConfig, importConfig, exportConfig, readStore, writeStore } from './presets.js';
 import { estimateStrength } from './strength.js';
-import { dimensions, dimValue, editDimension } from './direct-dim.js';
+import { dimensions, dimValue, editDimension, fitLockedOuter, lockedDiameterRange } from './direct-dim.js';
 import { renderToothDetail } from './tooth-detail.js';
 import { installSvgCamera } from './svg-camera.js';
 import { installSectionGrid } from './section-grid.js';
@@ -29,6 +29,8 @@ const printFields = [
   ['wallCount','墙线数','道',1,15,1,'切片器设定的每组周边墙线数'],
   ['infill','填充率','%',0,100,1,'壳层初筛不把填充计为承力材料'],
 ];
+const [, , , minWall, maxWall] = fitFields.find(f=>f[0]==='wall');
+let lockedOuter = null;
 let geometry = {...geometryDefaults};
 let geometryValid = true;
 let progress = 0;
@@ -78,7 +80,7 @@ function rootWidth(g) { return .8 * g.pitch - 2 * g.depth * Math.tan(g.flankDeg 
 function readGeometry() {
   const g = readFields(geoFields.concat(fitFields));
   if (g.error) return g;
-  return validateGeometry(g);
+  return resolveGeometry(g);
 }
 function validateGeometry(g) {
   for(const [key,label,,min,max] of geoFields.concat(fitFields)) {
@@ -91,13 +93,30 @@ function validateGeometry(g) {
   if (g.clearance >= g.depth) return {error:'径向间隙必须小于牙高，否则牙型不能啮合。',keys:['clearance','depth']};
   return g;
 }
+function resolveGeometry(g) {
+  const constrained = fitLockedOuter(g,lockedOuter,minWall,maxWall);
+  if (!constrained) return {error:`母环外径已锁定，壁厚需在 ${minWall}–${maxWall} mm 之间。`,keys:['diameter','clearance']};
+  return validateGeometry(constrained);
+}
+function syncOuterLock() {
+  const locked = lockedOuter !== null, button = $('outer-lock');
+  button.setAttribute('aria-pressed',String(locked));
+  button.textContent = locked ? '解锁' : '锁定';
+  button.disabled = !locked && !geometryValid;
+  $('wall').readOnly = locked;
+  $('outer-value').textContent = num(locked ? lockedOuter : dimValue(geometry,'femaleOuter'));
+}
 function renderGeometry() {
   const next = readGeometry();
   geometryValid = !next.error;
-  if (geometryValid) geometry = next;
+  if (geometryValid) {
+    geometry = next;
+    if (lockedOuter !== null) $('wall').value = Number(geometry.wall.toFixed(6));
+  }
   else next.keys?.forEach(k => $(k).setAttribute('aria-invalid','true'));
   $('geometry-error').textContent = next.error ? next.error + ' 剖视保留上一组有效参数。' : '';
   $('geometry-error').hidden = geometryValid;
+  syncOuterLock();
   $('diametric').textContent = geometryValid ? num(2 * geometry.clearance) : '—';
   syncExportButtons();
   renderMotion();
@@ -255,8 +274,9 @@ function renderMotion() {
   const left = maleHalf(-1), maleRight=maleHalf(1), right = femaleHalf(1).slice(2).reverse();
   const onOutline=(key,side,tag,points,focusable=false,tone='')=>{
     const name=dimensions[key].name,axis=key==='length'?'length':'diameter';
-    return `<g role="button" tabindex="${focusable?0:-1}" aria-label="调整${name}" class="dim-outline ${axis==='length'?'axial-edge':''} ${tone|| (key.startsWith('female')?'female-dim':'male-dim')} ${activeDimension===key?'active':''}" data-thread-dim="${key}" data-side="${side}" data-outline="${tag}" data-dim-axis="${axis}">
-      <title>${name}：拖动调整，双击输入</title>
+    const fixed=key==='femaleOuter' && lockedOuter!==null;
+    return `<g role="button" tabindex="${focusable?0:-1}" aria-label="${fixed ? name+'已锁定' : '调整'+name}" class="dim-outline ${fixed?'dimension-locked':''} ${axis==='length'?'axial-edge':''} ${tone|| (key.startsWith('female')?'female-dim':'male-dim')} ${activeDimension===key?'active':''}" data-thread-dim="${key}" data-side="${side}" data-outline="${tag}" data-dim-axis="${axis}">
+      <title>${name}：${fixed ? '已锁定' : '拖动调整，双击输入'}</title>
       <polyline class="dim-outline-hit" points="${makePoly(points)}"/>
       <polyline class="dim-outline-highlight" points="${makePoly(points)}"/>
     </g>`;
@@ -343,7 +363,11 @@ function showDimension(key, focus=true){
   stopAnimation(); activeDimension=key;
   $('direct-dim-label').textContent=dimensions[key].name;
   $('direct-dim-unit').textContent=dimensions[key].unit;
-  $('direct-dim-hint').textContent=dimensions[key].hint;
+  const lockedEdge = key === 'femaleOuter' && lockedOuter !== null;
+  $('direct-dim-hint').textContent=lockedEdge ? '外径已锁定。到左侧解锁后再修改。'
+    : key === 'maleMajor' && lockedOuter !== null ? '母环外径不变，壁厚自动补偿。' : dimensions[key].hint;
+  dimensionInput.readOnly=lockedEdge;
+  dimensionForm.querySelector('[type=submit]').disabled=lockedEdge;
   dimensionInput.value=num(dimValue(geometry,key));
   dimensionForm.hidden=false;dimensionError.hidden=true;
   renderMotion();
@@ -351,9 +375,10 @@ function showDimension(key, focus=true){
 }
 function applyDimension(key,value,base=geometry) {
   const candidate=editDimension(base,key,value);
-  const next=candidate?validateGeometry(candidate):{error:'请输入有效的尺寸。'};
+  const next=lockedOuter !== null && key === 'femaleOuter' ? {error:'母环外径已锁定。'}
+    : candidate ? resolveGeometry(candidate) : {error:'请输入有效的尺寸。'};
   if(next.error){dimensionError.textContent=next.error;dimensionError.hidden=false;return false;}
-  for(const [name] of geoFields.concat(fitFields)) $(name).value=Number((next[name]*(Number($(name).dataset.measureFactor)||1)).toFixed(6));
+  for(const [name] of geoFields.concat(fitFields)) $(name).value=lockedOuter!==null ? next[name]*(Number($(name).dataset.measureFactor)||1) : Number((next[name]*(Number($(name).dataset.measureFactor)||1)).toFixed(6));
   dimensionError.hidden=true; renderGeometry(); return true;
 }
 dimensionForm.addEventListener('submit',event=>{
@@ -399,9 +424,15 @@ sectionSvg.addEventListener('pointermove',e=>{
   }
   e.preventDefault();
   const raw=dimValue(d.base,d.key)+(d.axis==='length'?1:2*d.side)*delta/(d.scale*d.screenScale);
-  const next=sectionGrid.snap(Math.round(raw*100)/100,d.axis);
+  const requested=sectionGrid.snap(Math.round(raw*100)/100,d.axis);
+  let next=requested;
+  if (lockedOuter !== null && ['maleMajor','maleMinor'].includes(d.key)) {
+    const offset=d.key==='maleMinor' ? 2*d.base.depth : 0;
+    const [min,max]=lockedDiameterRange(d.base,lockedOuter,minWall,maxWall);
+    next=Math.max(Math.max(geoFields[0][3],min)-offset,Math.min(Math.min(geoFields[0][4],max)-offset,requested));
+  }
   const valid=applyDimension(d.key,next,d.base);
-  updateDragValue(e,d,valid);
+  updateDragValue(e,d,valid && Math.abs(next-requested)<1e-8);
 });
 function finishDrag(e){
   const d=dimensionDrag;
@@ -471,7 +502,14 @@ for (const [key] of [...geoFields,...fitFields]) $(key).addEventListener('input'
 for (const [key] of [...printFields,...overrides]) $(key).addEventListener('input',()=>{renderPrint();saveWorking();});
 $('material').addEventListener('change',()=>{renderPrint();saveWorking();});
 $('part').addEventListener('change',saveWorking);
+$('outer-lock').addEventListener('click',()=>{
+  if(lockedOuter===null && !geometryValid) return;
+  lockedOuter=lockedOuter===null ? dimValue(geometry,'femaleOuter') : null;
+  closeDimension(false);
+  renderGeometry();
+});
 $('reset').addEventListener('click',() => {
+  lockedOuter=null;
   closeDimension(false);
   svgCameras.forEach(camera=>camera.reset());
   stopAnimation();
@@ -568,16 +606,19 @@ const presetSchema = Object.fromEntries(presetFields.map(([key,, ,min,max,step])
   min,max,integer:step===1&&key!=='flankDeg',
   optional:overrides.some(([k])=>k===key)
 }]));
+presetSchema.lockedOuter={nullable:true,min:7,max:194};
 for(const key of ['material','part']) presetSchema[key]={options:Array.from($(key).options, o=>o.value)};
 function readConfig() {
   return normalizeConfig(Object.fromEntries([
-    ...presetFields.map(([key])=>{const el=$(key);return [key,el.value===''?null:el.valueAsNumber/(Number(el.dataset.measureFactor)||1)];}),
+    ...presetFields.map(([key])=>{const el=$(key);return [key,key==='wall' && lockedOuter!==null ? geometry.wall : el.value===''?null:el.valueAsNumber/(Number(el.dataset.measureFactor)||1)];}),
+    ['lockedOuter',lockedOuter],
     ...['material','part'].map(key=>[key,$(key).value])
   ]),presetSchema);
 }
 function verifyConfig(config) {
   const next=validateGeometry({...config});
   if(next.error) throw Error(next.error);
+  if(config.lockedOuter!==null && Math.abs(dimValue(config,'femaleOuter')-config.lockedOuter)>1e-7) throw Error('锁定外径与配置中的尺寸不一致。');
   return config;
 }
 let browserStorage = null;
@@ -600,6 +641,7 @@ function saveWorking() {
 }
 function applyConfig(config) {
   verifyConfig(config);
+  lockedOuter=config.lockedOuter;
   stopAnimation();
   closeDimension(false);
   progress=0;target=1;
