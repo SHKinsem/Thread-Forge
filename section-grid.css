@@ -1,0 +1,33 @@
+/* Section grid is registered to the model axes; the other views keep their original sheet. */
+.viewport.has-section-grid:is([data-view=section],:not([data-view])) {
+  background-image:radial-gradient(ellipse at 52% 49%,#21313d7a 0%,#15191d40 56%,#131619 100%);
+  background-size:100% 100%;
+}
+#section-svg [data-section-grid] path {
+  fill:none;stroke:#8ea8b8;vector-effect:non-scaling-stroke;stroke-width:.75px;pointer-events:none;
+}
+#section-svg .grid-minor {stroke-opacity:.105}
+#section-svg .grid-major {stroke-opacity:.235}
+.viewport > .section-grid-bar {
+  display:none;grid-area:2/1;align-self:end;justify-self:end;position:relative;z-index:4;
+  margin:0 10px 4px;align-items:center;
+  background:#161d22f5;border:1px solid #3d4a52;border-radius:5px;
+  color:#bbcad2;font:11px/1.2 var(--sans,sans-serif);overflow:hidden;
+}
+.viewport:is([data-view=section],:not([data-view])) > .section-grid-bar {display:inline-flex}
+.section-grid-spacing {display:flex;gap:2px;align-items:center;padding-inline-start:7px;color:#a8b9c3}
+.section-grid-spacing select,.section-grid-snap {
+  box-sizing:border-box;min-height:25px;border:0;color:inherit;background:none;
+  font:inherit;border-radius:0;cursor:pointer;touch-action:manipulation;
+}
+.section-grid-spacing select {color:#e1e8ec;font-family:var(--mono,monospace);color-scheme:dark;padding:2px 1px}
+.section-grid-spacing option {background:#182026;color:#e1e8ec}
+.section-grid-snap {
+  display:inline-flex;gap:4px;align-items:center;border-left:1px solid #3d4a52;
+  margin-left:4px;padding:3px 8px;white-space:nowrap;
+}
+.section-grid-snap svg {width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.section-grid-snap[aria-pressed=true] {color:#a9e3e9;background:#24383e}
+.section-grid-snap:hover,.section-grid-spacing select:hover {color:white;background:#34434b}
+.section-grid-snap:focus-visible,.section-grid-spacing select:focus-visible {outline:2px solid #9ad5df;outline-offset:-2px}
+@media (pointer:coarse) {.section-grid-snap,.section-grid-spacing select {min-height:32px}}

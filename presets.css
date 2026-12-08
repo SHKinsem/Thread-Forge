@@ -1,0 +1,16 @@
+.top-workbench{display:flex;align-items:center;gap:.85rem}
+#presets-open,#presets-dialog button{font:inherit;font-size:.82rem;border:1px solid #56636a;border-radius:7px;padding:.42rem .72rem;color:#edf5f7;background:#242b30}
+#presets-open:hover,#presets-dialog button:not(:disabled):hover{border-color:#81c4cf;background:#293a41}
+#presets-dialog{width:min(34rem,calc(100vw - 1.5rem));max-height:calc(100dvh - 1.5rem);border:1px solid #536167;border-radius:13px;background:#191d20;color:#f2f5f5;padding:1.25rem;box-shadow:0 16px 64px #000a}
+#presets-dialog::backdrop{background:#090e12bb}
+#presets-dialog header{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+#presets-dialog h2{font-size:1.25rem;margin:.2rem 0}
+#presets-dialog .preset-intro{font-size:.86rem;color:#afc3c9;line-height:1.6;margin:.7rem 0}
+#presets-list{display:grid;gap:.45rem;padding:0;list-style:none;margin:1rem 0}
+#presets-list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:.45rem}
+#presets-list label{display:flex;align-items:center;gap:.55rem;font:13px ui-monospace,monospace;color:#aac1c9}
+#presets-list input{min-width:0;width:100%;padding:.42rem .55rem;font-size:.85rem;color:#fff;background:#111719;border:1px solid #4b5960;border-radius:5px}
+#presets-dialog button:disabled{opacity:.4}
+.presets-io{display:flex;flex-wrap:wrap;gap:.5rem;border-top:1px solid #405055;padding-top:.8rem}
+#presets-status{min-height:1rem;font-size:.82rem;color:#a5d1d8;margin-top:.7rem}
+@media (max-width:620px){.top-workbench .version{display:none}}

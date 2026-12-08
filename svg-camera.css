@@ -1,0 +1,25 @@
+/* Pan/zoom belongs only to the drawing surface: mobile scrolling works outside it. */
+.viewport > svg.svg-camera-surface:is(#section-svg,#tooth-svg) {
+  pointer-events:visible; touch-action:none; user-select:none; cursor:grab; overflow:hidden;
+}
+.viewport > svg.svg-camera-grabbing:is(#section-svg,#tooth-svg) {cursor:grabbing}
+.viewport > svg.svg-camera-surface:focus-visible {outline:1px dashed #8bc7cf;outline-offset:-3px}
+.viewport > .svg-camera-controls {
+  grid-area:1/1;align-self:center;justify-self:center;position:relative;z-index:4;
+  align-items:center;display:none;gap:1px;border:1px solid #384451;border-radius:5px;
+  background:#151b20;overflow:hidden;color:#d0dade;font:10px/1 var(--mono,monospace);
+}
+.viewport:is([data-view=section],:not([data-view])) > [data-camera=section],
+.viewport[data-view=tooth] > [data-camera=tooth] {display:inline-flex}
+.svg-camera-controls button {
+  color:#d6e4e9;background:none;border:0;padding:0 4px;min-width:23px;height:22px;
+  font:600 15px/1 var(--mono,monospace);border-radius:3px;touch-action:manipulation;
+}
+.svg-camera-controls button:hover,.svg-camera-controls button:focus-visible {background:#303c46;color:#fff}
+.svg-camera-controls button:focus-visible {outline:1px solid #8bc7cf;outline-offset:-2px}
+.svg-camera-controls button:disabled {color:#5b6670;cursor:default}
+.svg-camera-controls .svg-camera-fit {font:11px/1 var(--sans,sans-serif);border-inline-start:1px solid #384451;border-radius:0;padding-inline:7px}
+.svg-camera-percent {text-align:center;min-width:34px;font-variant-numeric:tabular-nums}
+@media (pointer:coarse) {
+  .svg-camera-controls button {min-width:27px;height:24px}
+}

@@ -1,0 +1,26 @@
+.tooth-detail-svg { width:100%; height:100%; display:block; overflow:visible; }
+.tooth-detail-svg[hidden] { display:none !important; }
+.tooth-detail-svg .td-sheet { font-family:system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif; }
+.tooth-detail-svg text { stroke:none; }
+.tooth-detail-svg .td-code,.tooth-detail-svg .td-value {font-family:ui-monospace,SFMono-Regular,Consolas,'Liberation Mono',monospace;}
+.tooth-detail-svg .td-code {fill:#91a0aa;font-size:10px;font-weight:700;letter-spacing:1.3px;}
+.tooth-detail-svg .td-caption {fill:#a6adb7;font-size:11px;}
+.tooth-detail-svg .td-solid {stroke:#55616a;stroke-width:.7;}
+.tooth-detail-svg .td-male,.tooth-detail-svg .td-female,.tooth-detail-svg .td-lit,.tooth-detail-svg .td-dim,.tooth-detail-svg .td-ext,.tooth-detail-svg .td-leader,.tooth-detail-svg .td-datum {fill:none;stroke-linecap:round;stroke-linejoin:round;}
+.tooth-detail-svg .td-male {stroke:#8ccbd2;stroke-width:2.1;}
+.tooth-detail-svg .td-female {stroke:#c4aeca;stroke-width:2.1;}
+.tooth-detail-svg .td-lit {stroke:#f4aa7e;stroke-width:3.2;}
+.tooth-detail-svg .td-leader {stroke:#adb7bd;stroke-width:1;}
+.tooth-detail-svg .td-point {fill:#cce0e5;}
+.tooth-detail-svg .td-note {fill:#e2e9eb;font-size:13px;font-weight:600;paint-order:stroke;stroke:#1f3035;stroke-width:3px;}
+.tooth-detail-svg .td-ref {--td-accent:#d8c1a7;cursor:pointer;outline:none;}
+.tooth-detail-svg .td-dim,.tooth-detail-svg .td-datum {stroke:var(--td-accent);stroke-width:1.45;}
+.tooth-detail-svg .td-datum {stroke-dasharray:6 4;}
+.tooth-detail-svg .td-ext {stroke:#7d8586;stroke-dasharray:3 4;stroke-width:1;}
+.tooth-detail-svg .td-chip {fill:#23262a;stroke:#52575b;stroke-width:1;}
+.tooth-detail-svg .td-key {fill:#c7c9c9;font-size:11.5px;}
+.tooth-detail-svg .td-value {fill:#f2f0e9;font-weight:650;font-size:15.5px;}
+.tooth-detail-svg .td-ref:is(:hover,:focus-visible,.td-active) {--td-accent:#ffaf75;}
+.tooth-detail-svg .td-ref:is(:hover,:focus-visible,.td-active) .td-chip {fill:#382e29;stroke:var(--td-accent);stroke-width:1.8;}
+.tooth-detail-svg .td-ref:is(:hover,:focus-visible,.td-active) :is(.td-value,.td-key) {fill:#ffd0a3;}
+.tooth-detail-svg .td-ref:is(:hover,:focus-visible,.td-active) :is(.td-leader,.td-ext) {stroke:var(--td-accent);}

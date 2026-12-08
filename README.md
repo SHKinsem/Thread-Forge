@@ -1,3 +1,32 @@
 # Thread Forge
 
-Browser-based workbench for designing FDM-printable male threads and through-hole female rings.
+Browser-based engineering prototype for FDM single-start right-hand male and through-hole female threads. This is not a bottle-cap adapter or a sealing design. Lengths are millimetres. Female clearance is the **per-side radial** offset of the entire tooth envelope; a 0.20 mm radial gap corresponds to a 0.40 mm diameter difference, not a 0.20 mm normal clearance at an angled flank.
+
+## Checks
+
+- Run `npm install`, `npm run dev` or `npm run build`.
+- Run `node strength.test.mjs` for the load-screen arithmetic and out-of-range behavior.
+- The axial screw motion links rotation and travel: one complete turn advances one pitch. The preview section is schematic at leads and runout unless experimental release notes state otherwise.
+- The print check estimates the nominal flank angle; inspect the slicer for both parts, especially starts, ends, and top/bottom layers.
+- The two formats are not interchangeable: STL is the triangulated print output; STP/STEP is a CAD solid output. Before committing downstream work, open each part separately in a CAD reader and verify diameters and through hole.
+
+## Axial load screening
+
+Outputs are single-loaded-thread, concentric and short-duration example scenarios and minimum of modeled modes, not a safe working or guaranteed failure load. The computed modes are male/female thread stripping and two shell-only net-section tension checks. The latter assumes the female ring also transfers load axially. The estimate does not model thread bending, ring splitting, local defects, layer-interface peel, multi-thread load sharing, infill patterns, or time/temperature dependencies. Inspect the slicer for continuous walls. Infill percentage remains a condition descriptor; there is no strength credit in the screened shell. Set the effective axial tensile and stripping shear strengths using coupons from the same process if available; demo numbers are arbitrary inputs to convey sensitivity and not material datasheet values.
+
+- [Prusa: modeling for 3D printing](https://help.prusa3d.com/article/modeling-with-3d-printing-in-mind_164135)
+- [NASA Fastener Design Manual: tapped-hole pullout model](https://ntrs.nasa.gov/citations/19900009424), model context, not a printed-part standard.
+- [Directional shear and tensile testing of printed PLA](https://link.springer.com/article/10.1007/s00170-020-06138-4)
+- [Comparative directional analysis of printed PLA and PETG](https://www.mdpi.com/2073-4360/16/13/1868)
+
+## Run locally
+
+Install Node.js 22 and run `npm ci`, then `npm run dev`. For a static build, use `npm run build`. The browser performs CAD generation locally; no backend or API key is required.
+
+## Online
+
+[Open Thread Forge on GitHub Pages](https://shkinsem.github.io/Thread-Forge/).
+
+## 配置管理
+
+当前有效的几何、打印强度与导出部件选择会保存在当前浏览器。可另外命名与覆盖 5 个配置槽。导出 JSON 保存的是当前配置；导入会加载到工作区，不会覆盖原有配置槽。不同浏览器、隐私模式与不同站点间不会共享浏览器存储。

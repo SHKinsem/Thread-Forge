@@ -1,0 +1,202 @@
+import {
+  assembleWire, cast, genericSweep, getOC, makeBSplineApproximation,
+  makeCylinder, makeHelix, makeLine, makeThreePointArc, measureVolume, setOC,
+} from 'replicad';
+import openCascade from 'replicad-opencascadejs/src/replicad_single.js';
+
+const TAU = 2 * Math.PI;
+const AUX_RADIUS = 1;
+const MAX_TURNS = 16;
+let kernel;
+
+function loadKernel() {
+  return kernel ||= import('replicad-opencascadejs/src/replicad_single.wasm?url')
+    .then(({default: url}) => openCascade({locateFile: () => url}))
+    .then(setOC)
+    .catch(error => {
+      kernel = undefined;
+      throw new Error('CAD 核心加载失败。请刷新页面后重试。', {cause:error});
+    });
+}
+
+export function deriveCad(p) {
+  const {diameter, pitch, depth, clearance, wall, length, flankDeg = 45, bore = 0} = p;
+  if (![diameter,pitch,depth,clearance,wall,length,flankDeg].every(Number.isFinite)
+    || diameter <= 2*depth || pitch <= 0 || depth <= 0 || clearance < 0
+    || clearance >= depth || wall <= 0 || length <= 0 || flankDeg <= 0 || flankDeg >= 90) {
+    throw new RangeError('参数不能形成可啮合的公母螺纹。');
+  }
+  if (!Number.isFinite(bore) || bore < 0 || bore >= diameter-2*depth) {
+    throw new RangeError('公件通孔直径须为 0（实心）或小于公牙小径的正数。');
+  }
+  const crest = .2*pitch;
+  const run = depth*Math.tan(flankDeg*Math.PI/180);
+  const land = pitch-crest-2*run;
+  if (land < .02) {
+    throw new RangeError('牙底平段至少需 0.02 mm；请增大螺距、降低牙高或减小牙侧角。');
+  }
+  if (length/pitch > MAX_TURNS+1e-9) {
+    throw new RangeError('单件最多导出 16 圈；请缩短螺纹段或增大螺距。');
+  }
+  return {...p, bore, R:diameter/2, crest, run, land, outer:diameter/2+clearance+wall};
+}
+
+function makeSection(g, offset, z) {
+  const {R, pitch:P, depth, run, crest} = g;
+  const r1 = R+offset;
+  const r0 = r1-depth;
+  const half = crest/2;
+  // The exact polar profile is piecewise constant-radius arcs and Archimedean spiral flanks.
+  const pt = (u,r) => {
+    const angle = TAU*(u+z)/P;
+    return [r*Math.cos(angle),r*Math.sin(angle),z];
+  };
+  const arc = (a,b,r) => makeThreePointArc(pt(a,r),pt((a+b)/2,r),pt(b,r));
+  const flank = (a,b,rA,rB) => {
+    const n = Math.max(6,Math.ceil((b-a)/P*72));
+    const points = Array.from({length:n+1}, (_,i) => {
+      const t=i/n;
+      return pt(a+(b-a)*t,rA+(rB-rA)*t);
+    });
+    return makeBSplineApproximation(points,{tolerance:1e-7,degMin:3,degMax:8});
+  };
+  const edges = [
+    arc(-half,half,r1), flank(half,half+run,r1,r0),
+    arc(half+run,P-half-run,r0), flank(P-half-run,P-half,r0,r1),
+  ];
+  try { return assembleWire(edges); }
+  finally { edges.forEach(e => e.delete()); }
+}
+
+function sweep(g, radiusDelta, z0, length) {
+  // The straight axial spine advances z. Its right-handed auxiliary helix
+  // rotates each horizontal section by +2π per pitch, preserving exact phase.
+  const wire = makeSection(g,radiusDelta,z0);
+  const edge = makeLine([0,0,z0],[0,0,z0+length]);
+  const spine = assembleWire([edge]);
+  const auxiliarySpine = makeHelix(g.pitch,length,AUX_RADIUS,[0,0,z0]);
+  try { return genericSweep(wire,spine,{auxiliarySpine}); }
+  finally {
+    for (const handle of [wire,edge,spine,auxiliarySpine]) handle.delete();
+  }
+}
+
+function oneValidSolid(shape) {
+  const oc = getOC();
+  const e = oc.TopAbs_ShapeEnum;
+  const explorer = new oc.TopExp_Explorer_2(shape.wrapped,e.TopAbs_SOLID,e.TopAbs_SHAPE);
+  try {
+    if (!explorer.More()) throw new Error('CAD 核心未生成封闭实体。');
+    const wrapped = explorer.Current();
+    let result;
+    try { result = cast(wrapped); }
+    finally { wrapped.delete(); }
+    explorer.Next();
+    const check = new oc.BRepCheck_Analyzer(result.wrapped,true,false);
+    try {
+      if (explorer.More() || !check.IsValid_2()) {
+        result.delete();
+        throw new Error('CAD 核心未生成单个有效实体。请调整牙型参数。');
+      }
+      return result;
+    } finally { check.delete(); }
+  } finally { explorer.delete(); }
+}
+
+export function profileArea(g, offset) {
+  const R = g.R+offset;
+  const r = R-g.depth;
+  // Mean of r² along a linear flank: (R²+Rr+r²)/3.
+  return Math.PI/g.pitch*(g.crest*R*R+g.land*r*r+2*g.run*(R*R+R*r+r*r)/3);
+}
+
+export function buildSolid(g, part) {
+  if (part !== 'male' && part !== 'female') throw new Error('请选择公件或母件。');
+  const female = part === 'female';
+  let result, stock, bore;
+  try {
+    if (female) {
+      // Extend the constant-phase bore slightly past each face to avoid
+      // coincident sweep cap / annulus cap during subtraction.
+      const overcut = g.pitch/13;
+      stock = makeCylinder(g.outer,g.length);
+      bore = sweep(g,g.clearance,-overcut,g.length+2*overcut);
+      result = stock.cut(bore);
+    } else if (g.bore > 0) {
+      // Subtract a real coaxial cylinder extended beyond both sweep caps.
+      const overcut = g.pitch/13;
+      stock = sweep(g,0,0,g.length);
+      bore = makeCylinder(g.bore/2,g.length+2*overcut,[0,0,-overcut]);
+      result = stock.cut(bore);
+    } else {
+      result = sweep(g,0,0,g.length);
+    }
+    const solid = oneValidSolid(result);
+    if (!female && g.bore > 0) {
+      // Volume alone cannot reveal a missing hole smaller than its tolerance.
+      const faces = solid.faces;
+      try {
+        if (!faces.some(f => f.geomType === 'CYLINDRE')) {
+          solid.delete();
+          throw new Error('通孔低于建模内核的有效精度；请增大通孔直径。');
+        }
+      } finally { faces.forEach(f => f.delete()); }
+    }
+    const actual = measureVolume(solid);
+    const nominal = g.length*(female ? Math.PI*g.outer**2-profileArea(g,g.clearance)
+      : profileArea(g,0)-Math.PI*((g.bore ?? 0)/2)**2);
+    const removed = g.length*(female ? profileArea(g,g.clearance)
+      : Math.PI*g.R**2-profileArea(g,0));
+    // Reject a silent kernel fallback to untouched stock, or a malformed sweep.
+    const tolerance = Math.min(removed*.01,Math.max(.02,nominal*2e-4));
+    if (!Number.isFinite(actual) || actual <= 0 || Math.abs(actual-nominal)>tolerance) {
+      solid.delete();
+      throw new Error('生成模型的体积与理论牙型不符，已停止导出。请调整牙型参数。');
+    }
+    return solid;
+  } finally {
+    for (const handle of [result,stock,bore]) handle?.delete();
+  }
+}
+
+function checkFile(file, format) {
+  if (!(file instanceof Blob) || file.size < (format === 'stp' ? 2048 : 84)) {
+    throw new Error('CAD 核心未生成可下载的模型。');
+  }
+}
+
+export function exportCad(params, format, part) {
+  if (format !== 'stp' && format !== 'stl') throw new Error('不支持的导出格式。');
+  if (!['male','female','both'].includes(part)) throw new Error('请选择导出零件。');
+  const g = deriveCad(params);
+  const stem = 'ThreadLab';
+  const descriptor = `D${g.diameter}-P${g.pitch}-L${g.length}`;
+  return (part === 'both' ? ['male','female'] : [part]).map(piece => {
+    const solid = buildSolid(g,piece);
+    try {
+      const label = piece === 'male' ? 'Male' : 'Female';
+      const blob = format === 'stp' ? solid.blobSTEP()
+        : solid.blobSTL({binary:true,tolerance:.025,angularTolerance:.18});
+      checkFile(blob,format);
+      const holeLabel = piece === 'male' && g.bore > 0 ? `-B${g.bore}` : '';
+      return {name:`${stem}-${label}-${descriptor}${holeLabel}.${format}`,blob};
+    } finally { solid.delete(); }
+  });
+}
+
+if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
+  self.onmessage = async ({data}) => {
+    const {id, params, format, part} = data;
+    try {
+      await loadKernel();
+      self.postMessage({id,files:exportCad(params,format,part)});
+    } catch (error) {
+      const message = typeof error?.message === 'string' && error.message
+        ? (/^[\x00-\x7F]+$/.test(error.message)
+          ? 'CAD 核心无法为这组参数生成实体。试试缩短螺纹段，或放宽牙型尺寸。'
+          : error.message)
+        : 'CAD 核心无法为这组参数生成实体。试试缩短螺纹段，或放宽牙型尺寸。';
+      self.postMessage({id,error:message});
+    }
+  };
+}

@@ -1,0 +1,167 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { importSTEP, makeLine, measureDistanceBetween, measureVolume, setOC, Solid } from 'replicad';
+import openCascade from 'replicad-opencascadejs/src/replicad_single.js';
+import { deriveCad, buildSolid, exportCad, profileArea } from './cad-worker.js';
+
+const config = {diameter:30,pitch:4,depth:1,clearance:.2,wall:2.8,length:12,flankDeg:50};
+const require = createRequire(import.meta.url);
+// v0.19 OCCT Emscripten glue references these CJS globals when running in Node.
+globalThis.require = require;
+globalThis.__dirname = import.meta.dirname;
+const wasmBinary = await readFile(require.resolve('replicad-opencascadejs/src/replicad_single.wasm'));
+setOC(await openCascade({wasmBinary,print:()=>{}}));
+
+function meshInfo(bytes) {
+  const dt = new DataView(bytes);
+  const count = dt.getUint32(80,true);
+  assert.equal(bytes.byteLength,84+count*50);
+  const ids = new Map(), edges = new Map();
+  const q = n => Math.round(n*1e5);
+  let zMin = Infinity, zMax = -Infinity, volume = 0, axisHits = 0;
+  for (let face=0;face<count;face++) {
+    const pos = 84 + face*50 + 12;
+    const xyz = [0,12,24].map(v => [0,4,8].map(i => dt.getFloat32(pos+v+i,true)));
+    const index=xyz.map(([x,y,z]) => {
+      assert.ok(Number.isFinite(x+y+z));
+      zMin = Math.min(zMin,z);
+      zMax = Math.max(zMax,z);
+      const key = [q(x),q(y),q(z)].join(',');
+      if (!ids.has(key)) ids.set(key,ids.size);
+      return ids.get(key);
+    });
+    const [[ax,ay,az],[bx,by,bz],[cx,cy,cz]]=xyz;
+    // Any nondegenerate triangle whose XY projection covers (0,0) obstructs the axis.
+    const cross = [ax*by-ay*bx,bx*cy-by*cx,cx*ay-cy*ax];
+    if (Math.abs(cross.reduce((a,b)=>a+b,0)) > 1e-9 &&
+        (cross.every(c=>c>=-1e-9)||cross.every(c=>c<=1e-9))) axisHits++;
+    volume += (ax*(by*cz-bz*cy)+ay*(bz*cx-bx*cz)+az*(bx*cy-by*cx))/6;
+    for (let i=0;i<3;i++) {
+      const a=index[i], b=index[(i+1)%3];
+      assert.notEqual(a,b,'zero-length STL edge');
+      const key=a<b?`${a},${b}`:`${b},${a}`;
+      const entry=edges.get(key) ?? [0,0];
+      entry[0]++;
+      entry[1]+=a<b?1:-1;
+      edges.set(key,entry);
+    }
+  }
+  assert.ok(edges.size>0 && [...edges.values()].every(([n,w])=>n===2&&w===0),
+    'all welded STL edges have two oppositely oriented incident facets');
+  return {count,zMin,zMax,volume,axisHits};
+}
+
+test('positive root land, positive male core, actual engagement and bounded worker load', () => {
+  const p = deriveCad(config);
+  assert.equal(p.outer,18);
+  assert.equal(p.bore,0);
+  assert.equal(deriveCad({...config,bore:0}).bore,0);
+  for (const bore of [-1,28,28.1,NaN,Infinity,null,'10'])
+    assert.throws(()=>deriveCad({...config,bore}),/通孔/);
+  assert.ok(Math.abs(p.land-.8164928148)<1e-8);
+  assert.throws(()=>deriveCad({...config,depth:0}));
+  assert.throws(()=>deriveCad({...config,depth:2}));
+  assert.throws(()=>deriveCad({...config,clearance:1}));
+  assert.throws(()=>deriveCad({...config,length:65}));
+});
+
+test('produces one closed and helically threaded BRep for each part with expected volume', () => {
+  const p = deriveCad(config);
+  for (const part of ['male','female']) {
+    const solid = buildSolid(p,part);
+    const bsplines = solid.faces.filter(f=>f.geomType==='BSPLINE_SURFACE');
+    assert.equal(bsplines.length,4);
+    const expected=part==='male'?p.length*profileArea(p,0)
+      :p.length*(Math.PI*p.outer**2-profileArea(p,p.clearance));
+    assert.ok(Math.abs(measureVolume(solid)-expected)<.02);
+    solid.delete();
+  }
+});
+
+test('AP242 STEP has closed solid BRep and smooth helical faces, not triangulated faces', async () => {
+  const files=exportCad(config,'stp','both');
+  assert.equal(files.length,2);
+  for (const file of files) {
+    const body=await file.blob.text();
+    assert.match(body,/ISO-10303-21;/);
+    assert.match(body,/AP242_MANAGED_MODEL_BASED_3D_ENGINEERING/);
+    assert.match(body,/MANIFOLD_SOLID_BREP/);
+    assert.match(body,/B_SPLINE_SURFACE_WITH_KNOTS/);
+    assert.doesNotMatch(body,/TESSELLATED|FACETED_BREP/);
+    if (process.env.THREAD_CAD_QA_DIR)
+      await writeFile(join(process.env.THREAD_CAD_QA_DIR,file.name),body);
+  }
+});
+
+test('binary STL exports manifold meshes in mm with positive volume and correct length', async () => {
+  const p = deriveCad(config);
+  const files=exportCad(config,'stl','both');
+  assert.equal(files.length,2);
+  for (const file of files) {
+    const bytes = await file.blob.arrayBuffer();
+    const {count,zMin,zMax,volume,axisHits}=meshInfo(bytes);
+    assert.equal(axisHits>0,file.name.includes('Male'));
+    assert.ok(count>1000);
+    assert.ok(Math.abs(zMin)<.002);
+    assert.ok(Math.abs(zMax-p.length)<.002);
+    const expected=file.name.includes('Male')?p.length*profileArea(p,0)
+      :p.length*(Math.PI*p.outer**2-profileArea(p,p.clearance));
+    assert.ok(volume/expected>.995 && volume/expected<1.005);
+    if (process.env.THREAD_CAD_QA_DIR)
+      await writeFile(join(process.env.THREAD_CAD_QA_DIR,file.name),new Uint8Array(bytes));
+  }
+});
+
+test('hollow male: exact cylindrical through bore survives STEP round-trip; unchanged female', async () => {
+  const p=deriveCad({...config,bore:20});
+  const files=exportCad(p,'stp','both');
+  const axis=makeLine([0,0,-1],[0,0,p.length+1]);
+  try {
+    for (const {name,blob} of files) {
+      const male=name.includes('Male');
+      assert.equal(name.includes('-B20'),male);
+      const body=await blob.text();
+      assert.equal((body.match(/= MANIFOLD_SOLID_BREP\(/g)||[]).length,1);
+      const s=await importSTEP(blob);
+      try {
+        assert.ok(s instanceof Solid,'one imported solid');
+        const expected=male?profileArea(p,0)-Math.PI*(p.bore/2)**2
+          :Math.PI*p.outer**2-profileArea(p,p.clearance);
+        assert.ok(Math.abs(measureVolume(s)-expected*p.length)<.02);
+        const radialDistance=measureDistanceBetween(axis,s);
+        assert.ok(Math.abs(radialDistance-(male?p.bore/2:p.R-p.depth+p.clearance))<.002);
+        if (male) {
+          const surfaces=s.faces;
+          try {
+            assert.equal(surfaces.filter(f=>f.geomType==='CYLINDRE').length,1);
+            const planes=surfaces.filter(f=>f.geomType==='PLANE');
+            assert.equal(planes.length,2);
+            for (const plane of planes) {
+              const holes=plane.clone().innerWires();
+              try {assert.equal(holes.length,1);}
+              finally {holes.forEach(w=>w.delete());}
+            }
+          } finally {surfaces.forEach(f=>f.delete());}
+        }
+        if (male && process.env.THREAD_CAD_QA_DIR)
+          await writeFile(join(process.env.THREAD_CAD_QA_DIR,name),body);
+      } finally {s.delete();}
+    }
+  } finally {axis.delete();}
+});
+
+test('hollow STL has a clear axis, closed orientable walls and the expected net material', async () => {
+  const p=deriveCad({...config,bore:26});
+  const [{name,blob}]=exportCad(p,'stl','male');
+  const bytes=await blob.arrayBuffer();
+  const {axisHits,volume,zMin,zMax}=meshInfo(bytes);
+  assert.equal(axisHits,0);
+  assert.ok(Math.abs(zMin)<.002 && Math.abs(zMax-p.length)<.002);
+  const expected=p.length*(profileArea(p,0)-Math.PI*(p.bore/2)**2);
+  assert.ok(Math.abs(volume/expected-1)<.01);
+  if (process.env.THREAD_CAD_QA_DIR)
+    await writeFile(join(process.env.THREAD_CAD_QA_DIR,name),new Uint8Array(bytes));
+});
