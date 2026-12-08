@@ -1,7 +1,7 @@
 /* A shared UI rhythm. The technical viewport grid is independent of this layout. */
 :root{--ui-gap:12px;--ui-pad:16px;--ui-control:36px;--ui-input-width:clamp(88px,7.5vw,116px);--dim:#b3bbc1;--faint:#9aa2aa}
 .topbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--ui-gap)}
-.topbar .brand-heading{margin:0}
+.topbar .brand-heading{margin:0;justify-self:start;min-width:0}
 .top-workbench{gap:8px}
 #help-open,#help-close{font:inherit;font-size:.82rem;border:1px solid #56636a;border-radius:7px;padding:.42rem .72rem;color:#edf5f7;background:#242b30}
 #help-open:hover,#help-close:hover{border-color:#81c4cf;background:#293a41}

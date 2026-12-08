@@ -16,12 +16,18 @@ const fs = require('node:fs/promises');
     return {view,rects,svg:document.querySelector('#section-objects').childElementCount,part:[...document.querySelector('#part').options].map(o=>o.textContent), exportText:document.querySelector('.export-controls').innerText}
    });
    console.log(JSON.stringify({width,metrics,errors}));
+   if(errors.length||metrics.svg<1) throw Error('Initial render failed: '+JSON.stringify({width,errors,svg:metrics.svg}));
+   if(metrics.view.sw>width||((width>=826)&&metrics.view.sh>height))throw Error('Page overflows: '+JSON.stringify(metrics.view));
+   if(metrics.rects['#part'][2]<95 || metrics.rects['#export-step'][0]+metrics.rects['#export-step'][2]>width) throw Error('Export controls are clipped');
    if(width===1440){
     const preview=await page.screenshot({type:'jpeg', quality:44, scale:'css'});
     const encoded=preview.toString('base64');
     for(let i=0;i<encoded.length;i+=5000)console.log('PREVIEW64',i,encoded.slice(i,i+5000));
     await page.locator('#help-open').click(); await page.locator('#help-dialog[open]').waitFor(); await page.locator('#help-close').click();
-    await page.locator('#view-tooth').click(); await page.locator('#tooth-svg').waitFor();
+    await page.locator('#view-tooth').click(); await page.locator('#tooth-svg path').first().waitFor();
+    await page.locator('#view-3d').click(); await page.locator('#scene3d canvas').waitFor(); 
+    await page.screenshot({path:'qa-screenshots/3d.png'});
+    await page.locator('#presets-open').click();await page.locator('#presets-dialog[open] li').first().waitFor();await page.locator('#presets-close').click();
     await page.locator('#view-section').click(); await page.locator('#section-svg').waitFor();
     await page.locator('#scrub').fill('250'); console.log('SCRUB',await page.locator('#travel').innerText());
     await page.selectOption('#part','male');
@@ -31,6 +37,7 @@ const fs = require('node:fs/promises');
      console.log('DOWNLOAD',format,(await download).suggestedFilename());
     }
    }
+   if(errors.length)throw Error('Browser errors: '+errors.join('; '));
    await page.close();
   }
  } finally { await browser.close(); }
