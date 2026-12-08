@@ -7,6 +7,7 @@ const fs = require('node:fs/promises');
   for (const [width,height] of [[1440,900],[1024,768],[826,680],[390,840],[320,700]]) {
    const page = await browser.newPage({ viewport:{width,height}, acceptDownloads:true });
    const errors=[]; page.on('pageerror',e=>errors.push(e.message));
+   page.setDefaultTimeout(10000);
    await page.goto('http://127.0.0.1:4173/',{waitUntil:'networkidle'});
    await page.screenshot({path:'qa-screenshots/'+width+'.png',fullPage:true});
    const metrics = await page.evaluate(()=>{
@@ -24,7 +25,7 @@ const fs = require('node:fs/promises');
     const encoded=preview.toString('base64');
     for(let i=0;i<encoded.length;i+=5000)console.log('PREVIEW64',i,encoded.slice(i,i+5000));
     await page.locator('#help-open').click(); await page.locator('#help-dialog[open]').waitFor(); await page.locator('#help-close').click();
-    await page.locator('#view-tooth').click(); await page.locator('#tooth-svg path').first().waitFor();
+    await page.locator('#view-tooth').click(); await page.locator('#tooth-svg .td-solid').first().waitFor();
     await page.locator('#view-3d').click(); await page.locator('#scene3d canvas').waitFor(); 
     await page.screenshot({path:'qa-screenshots/3d.png'});
     await page.locator('#presets-open').click();await page.locator('#presets-dialog[open] li').first().waitFor();await page.locator('#presets-close').click();
