@@ -58,6 +58,7 @@ const overrides = [
   ['shearStrength','有效剪切强度','MPa',.1,120,.1,'可选；用适用于本工况的打印件实测值覆盖示例值'],
 ];
 mountFields('strength-inputs',overrides,{axialStrength:'',shearStrength:''});
+$('strength-inputs').append($('infill').closest('label'));
 
 function readFields(fields) {
   const values = {};
@@ -126,13 +127,13 @@ function renderPrint() {
     if (invalid) p.error ||= label + '需在 ' + min + '–' + max + ' MPa 之间。';
     else if (Number.isFinite(n)) p[key] = n;
   }
-  $('shell-width').textContent = p.error ? '' : ' 一组墙线名义宽 ' + num(p.lineWidth * p.wallCount) + ' mm。';
+  $('shell-width').textContent = p.error ? '' : '墙线总宽 ' + num(p.lineWidth * p.wallCount) + ' mm。';
   const [riskState,riskTitle,riskText] = toneRisk(geometry,p);
   const risk = $('print-risk');
   risk.className = 'print-risk '+riskState;
   risk.replaceChildren();
   const cap = document.createElement('div');
-  cap.textContent = riskTitle + ' · ' + geometry.flankDeg + '°';
+  cap.textContent = riskTitle;
   const copy = document.createElement('p');
   copy.textContent = riskText;
   risk.append(cap,copy);
@@ -218,12 +219,10 @@ function renderMotion() {
   $('angle').textContent = Math.round(turns*360).toLocaleString('zh-CN') + '°';
   $('travel').innerHTML = mm(travel);
   $('overlap').innerHTML = mm(overlap);
-  $('motion-position').textContent = num(turns) + ' 圈';
   const scrub = $('scrub');
   scrub.value = Math.round(progress*1000);
   scrub.style.setProperty('--fill',100*progress + '%');
   scrub.setAttribute('aria-valuetext',num(turns) + ' 圈，旋出 ' + num(travel) + ' 毫米');
-  $('viewport-angle').textContent = g.flankDeg + '° / 相对平台';
   $('animate').innerHTML = raf ? pauseIcon + '暂停' : playIcon + (progress > .999 ? '播放旋入' : progress < .001 ? '播放旋出' : target === 1 ? '继续旋出' : '继续旋入');
   $('animate').dataset.state = raf ? 'pause' : 'play';
 
@@ -561,6 +560,8 @@ async function exportFormat(format) {
 }
 $('export-stl').addEventListener('click',()=>exportFormat('stl'));
 $('export-step').addEventListener('click',()=>exportFormat('stp'));
+$('help-open').onclick=()=>$('help-dialog').showModal();
+$('help-close').onclick=()=>$('help-dialog').close();
 const presetDialog = $('presets-dialog');
 const presetStatus = $('presets-status');
 const presetFields = [...geoFields,...fitFields,...printFields,...overrides];

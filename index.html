@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="./direct-dim.css">
   <link rel="stylesheet" href="./tooth-detail.css">
   <link rel="stylesheet" href="./presets.css">
+  <link rel="stylesheet" href="./layout.css">
 </head>
 <body>
   <header class="topbar">
@@ -17,26 +18,15 @@
       <span class="mark" aria-hidden="true"><svg viewBox="0 0 28 28"><path d="M6 7h16L6 14h16L6 21h16" /></svg></span>
       <span>THREAD<span class="word-suffix"> FORGE</span></span>
     </a>
-    <div class="top-context"><span></span> FABRICATION TOOLS <span class="top-slash">/</span> 01</div>
-    <div class="top-workbench"><span class="version">LOCAL WORKBENCH <b>v1.4</b></span><button type="button" id="presets-open">配置</button></div>
+    <h1 id="title">打印螺纹工作台</h1>
+    <div class="top-workbench"><button type="button" id="help-open">操作说明</button><button type="button" id="presets-open">配置</button></div>
   </header>
 
   <main class="layout">
-    <section class="hero" aria-labelledby="title">
-      <div>
-        <p class="eyebrow"><span></span> FDM JOINT DESIGN</p>
-        <h1 id="title">打印螺纹工作台</h1>
-        <p class="intro">拖轮廓改尺寸 · 双击边线精确输入 · 拖空白移动</p>
-      </div>
-      <div class="hero-caps" aria-label="模型规格">
-        <span><i class="status-dot"></i>单头右旋</span><span>对称梯形牙</span><span class="mono">mm / N</span>
-      </div>
-    </section>
-
     <section class="workbench" aria-label="设计工作区">
       <aside class="panel geometry" aria-labelledby="geometry-heading">
         <div class="panel-head">
-          <div><p class="index">01 / GEOMETRY</p><h2 id="geometry-heading">螺纹几何</h2></div>
+          <h2 id="geometry-heading">螺纹几何</h2>
           <button type="button" class="plain-btn" id="reset" title="恢复几何与打印参数默认值" aria-label="恢复默认值">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 9a6 6 0 1 1 1.2 5.25M4 9V4M4 9h5"/></svg>
           </button>
@@ -47,19 +37,18 @@
           <div class="separator"></div>
           <p class="subhead">配合尺寸</p>
           <div class="field-stack" id="fit-fields"></div>
-          <div class="note fit-note"><span class="note-icon">↔</span><span>径向间隙是<strong>单边</strong>尺寸；<br>直径差为 <output id="diametric">0.40</output> mm。</span></div>
+          <div class="derived-row"><span>对应直径差</span><span><output id="diametric">0.40</output> mm</span></div>
           <p class="error" id="geometry-error" role="status" hidden></p>
         </div>
       </aside>
 
       <section class="panel drawing" aria-labelledby="drawing-heading">
         <div class="panel-head drawing-head">
-          <div><p class="index">02 / AXIAL SECTION</p><h2 id="drawing-heading">旋合剖视</h2></div>
+          <h2 id="drawing-heading">旋合预览</h2>
           <div class="drawing-actions"><div class="legend" aria-label="图例"><span><i class="swatch male"></i>公件</span><span><i class="swatch female"></i>母环</span></div><div class="view-toggle" aria-label="模型视图"><button type="button" id="view-section" aria-pressed="true">剖面</button><button type="button" id="view-tooth" aria-pressed="false">单牙</button><button type="button" id="view-3d" aria-pressed="false">3D</button></div></div>
         </div>
         <div class="viewport">
-          <span class="viewport-mark">VIEW A－A</span>
-          <span class="viewport-angle" id="viewport-angle"></span><div id="scene3d" hidden></div><span class="scene-note" id="scene-note" hidden></span>
+          <div id="scene3d" hidden></div><span class="scene-note" id="scene-note" hidden></span>
           <svg id="section-svg" viewBox="0 0 600 430" role="group" aria-labelledby="svg-title svg-desc">
             <title id="svg-title">公母螺纹轴向剖面</title>
             <desc id="svg-desc">固定的通孔母环与随旋合沿轴上移的公件。</desc>
@@ -92,23 +81,23 @@
           <button type="button" class="motion-btn" id="animate"></button>
           <div class="scrubber">
             <input type="range" id="scrub" min="0" max="1000" step="1" value="0" aria-label="旋合位置">
-            <div class="scrub-labels"><span>完全旋入</span><span id="motion-position">0.00 圈</span><span>完全分离</span></div>
+            <div class="scrub-labels"><span>完全旋入</span><span>完全分离</span></div>
           </div>
         </div>
       </section>
 
       <aside class="panel print" aria-labelledby="print-heading">
-        <div class="panel-head"><div><p class="index">03 / PRINT SETUP</p><h2 id="print-heading">打印与强度</h2></div><span class="tag">初筛</span></div>
+        <div class="panel-head"><h2 id="print-heading">打印与强度</h2></div>
         <div class="panel-body">
           <label class="material" for="material">材料<select id="material"><option value="PLA">PLA</option><option value="PETG">PETG</option></select></label>
           <div class="field-stack" id="print-fields"></div>
-          <p class="print-note">按立轴放置估算。母环壁厚是 CAD 尺寸，墙线数是切片设置。<span id="shell-width"></span></p>
+          <p class="print-note"><span id="shell-width"></span></p>
           <div class="separator"></div>
           <div class="strength-result" id="strength-result">
             <div class="print-risk" id="print-risk"></div>
             <div class="strength-number"><span>满旋合 · 轴向拉脱情景</span><output id="strength-force">—</output><p id="strength-mode"></p></div>
             <details id="strength-details">
-              <summary>看失效模式与估算边界</summary>
+              <summary>失效模式与高级设置</summary>
               <div id="strength-breakdown"></div><div class="strength-inputs" id="strength-inputs"></div>
             </details>
           </div>
@@ -118,22 +107,31 @@
       <section class="panel exports" aria-labelledby="export-heading">
         <div class="export-heading">
           <div class="export-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v10m-4-4 4 4 4-4M5 15v5h14v-5"/></svg></div>
-          <div><p class="index">04 / OUTPUT</p><h2 id="export-heading">导出模型</h2></div>
+          <h2 id="export-heading">导出模型</h2>
         </div>
         <div class="export-options"><label for="part">导出部件</label><select id="part"><option value="both">公件 + 母环</option><option value="male">只导出公件</option><option value="female">只导出母环</option></select></div>
         <div class="export-actions"><button type="button" id="export-stl" class="button-secondary">下载 STL</button><button type="button" id="export-step" class="button-primary">下载 STEP</button></div>
         <div id="export-status" class="export-status" aria-live="polite"></div>
       </section>
     </section>
-    <footer class="footer"><span>THREAD FORGE <i></i> 工程参数在本页处理</span><span>右旋单头：360° = 1 螺距 · 模型端面直切，未设导入口倒角</span></footer>
+
   </main>
   <script type="module" src="./main.js"></script>
   <dialog id="presets-dialog" aria-labelledby="presets-title">
-    <header><div><p class="index">WORKSPACE / PRESETS</p><h2 id="presets-title">配置管理</h2></div><button type="button" id="presets-close" aria-label="关闭配置">关闭</button></header>
+    <header><h2 id="presets-title">配置管理</h2><button type="button" id="presets-close" aria-label="关闭配置">关闭</button></header>
     <p class="preset-intro">上次有效配置会在同一浏览器中恢复。另有 5 个独立配置槽，跨浏览器请用 JSON。</p>
     <ol id="presets-list"></ol>
     <div class="presets-io"><button type="button" id="presets-export">导出当前 JSON</button><button type="button" id="presets-import">导入 JSON</button><input type="file" id="presets-file" accept=".json,application/json" hidden></div>
     <p id="presets-status" role="status"></p>
+  </dialog>
+  <dialog id="help-dialog" aria-labelledby="help-title">
+    <header><h2 id="help-title">操作说明</h2><button type="button" id="help-close" aria-label="关闭说明">关闭</button></header>
+    <dl>
+      <div><dt>修改尺寸</dt><dd>拖动轮廓边线；双击边线可精确输入。键盘也可聚焦尺寸边线后按 Enter。</dd></div>
+      <div><dt>移动视图</dt><dd>拖动空白处平移，滚轮缩放。需要回到初始视图时点「适配」。</dd></div>
+      <div><dt>螺纹类型</dt><dd>单头右旋、对称梯形牙。360° 对应一个螺距，端面直切，没有导入口倒角。</dd></div>
+      <div><dt>打印与强度</dt><dd>按立轴放置估算。母环壁厚是 CAD 尺寸，墙线数是切片设置。拉脱结果不是额定载荷。</dd></div>
+    </dl>
   </dialog>
 </body>
 </html>

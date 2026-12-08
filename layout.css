@@ -1,0 +1,69 @@
+/* A shared UI rhythm. The technical viewport grid is independent of this layout. */
+:root{--ui-gap:12px;--ui-pad:16px;--ui-control:36px;--ui-input-width:clamp(88px,7.5vw,116px);--dim:#b3bbc1;--faint:#9aa2aa}
+.topbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--ui-pad)}
+.topbar h1{border-left:1px solid #35383f;padding-left:var(--ui-pad);margin:0;font-size:clamp(14px,1.2vw,20px);line-height:1.2;letter-spacing:-.015em;white-space:nowrap}
+.top-workbench{gap:8px}
+#help-open,#help-close{font:inherit;font-size:.82rem;border:1px solid #56636a;border-radius:7px;padding:.42rem .72rem;color:#edf5f7;background:#242b30}
+#help-open:hover,#help-close:hover{border-color:#81c4cf;background:#293a41}
+#help-dialog{width:min(30rem,calc(100vw - 1.5rem));max-height:calc(100dvh - 1.5rem);border:1px solid #536167;border-radius:13px;background:#191d20;color:#f2f5f5;padding:1.25rem}
+#help-dialog::backdrop{background:#090e12bb}
+#help-dialog header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#help-dialog h2{margin:0;font-size:18px}
+#help-dialog dl{display:grid;gap:12px;margin:.9rem 0 0}
+#help-dialog dl>div{display:grid;grid-template-columns:5em minmax(0,1fr);gap:12px;font-size:.88rem}
+#help-dialog dt{font-weight:650;line-height:1.6}
+#help-dialog dd{margin:0;color:#b5c5ca;line-height:1.6}
+.layout{padding-top:var(--ui-gap);padding-bottom:var(--ui-gap)}
+.workbench{gap:var(--ui-gap)}
+.panel-head{padding-inline:var(--ui-pad)}
+.panel h2{margin:0}
+.panel-body{padding:var(--ui-gap) var(--ui-pad)}
+.field-stack,.strength-inputs{gap:4px}
+.field,.material{display:grid;grid-template-columns:minmax(0,1fr) var(--ui-input-width);gap:8px;min-height:var(--ui-control)}
+.number-box,.material select{height:var(--ui-control);width:100%;min-width:0}
+.number-box{grid-template-columns:minmax(0,1fr) 30px}
+.material{margin-bottom:4px}
+.subhead{margin:0 0 6px}
+.separator,.print .separator{margin:var(--ui-gap) 0}
+.derived-row{display:grid;grid-template-columns:minmax(0,1fr) var(--ui-input-width);gap:8px;align-items:center;margin-top:8px;font-size:11px;color:var(--faint)}
+.derived-row>span:last-child{display:block;padding-right:8px;text-align:right;font:11px/1.3 var(--mono);color:var(--dim)}
+.print-note{margin-top:6px}
+.print-risk{padding:0;background:none;border:0;border-radius:0}
+.print-risk.warn{padding:8px;background:#2c2520;border:1px solid #4b3c33;border-radius:6px}
+.strength-number{padding-top:12px}
+.view-toggle button{min-height:30px;padding-inline:10px}
+.viewport{grid-template-rows:36px minmax(0,1fr) auto}
+.viewport[data-view=tooth]{grid-template-rows:36px minmax(0,1fr) 0}
+.layout .viewport>.svg-camera-controls{justify-self:start;margin-left:var(--ui-pad)}
+.viewport>.readout{margin:0;padding:8px 0;border-inline:0;border-bottom:0;border-radius:0;background:#161a1e}
+.readout>div{padding-inline:var(--ui-pad)}
+.motion{margin:0;padding-inline:var(--ui-pad);gap:var(--ui-gap)}
+.scrub-labels{grid-template-columns:1fr auto}
+.scrub-labels span:nth-child(2){text-align:right;color:var(--faint);font:inherit}
+.exports{padding-inline:var(--ui-pad);column-gap:var(--ui-gap)}
+.export-heading{gap:8px}
+.export-icon{background:transparent;border:0}
+@media (min-width:826px) and (hover:hover), (min-width:960px) and (min-height:540px){
+  :root{--ui-pad:clamp(10px,1vw,18px);--app-bar:48px;--app-heading:48px}
+  .layout{grid-template-rows:minmax(0,1fr)}
+  .workbench{grid-template-columns:clamp(188px,17.5vw,276px) minmax(0,1fr) clamp(188px,17.5vw,276px)}
+}
+@media (min-width:826px) and (max-height:800px){
+  :root{--ui-control:30px;--ui-gap:8px}
+}
+@media (max-width:570px){
+  :root{--ui-pad:10px;--ui-gap:8px;--ui-control:33px;--ui-input-width:68px}
+  .topbar{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  .topbar h1{grid-column:1/-1;grid-row:2;border:0;padding:0 0 8px;font-size:16px}
+  .topbar{height:auto;padding-block:7px 0}
+  .top-workbench{grid-column:2;grid-row:1}
+  .geometry .field-stack{grid-template-columns:1fr}
+  .drawing .panel-head h2{font-size:14px}
+  .view-toggle button{padding-inline:6px}
+  .legend{gap:5px}
+  .viewport{grid-template-rows:34px minmax(0,1fr) auto}
+}
+@media (max-width:370px){
+  .print .panel-body{grid-template-columns:1fr}
+  .print .strength-result{grid-column:1;grid-row:auto}
+}
