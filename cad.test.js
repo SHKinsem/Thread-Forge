@@ -184,3 +184,25 @@ test('both lead-ins export actual conical faces and watertight STL',async()=>{
     [a,b,restored].forEach(o=>o.delete());
   }
 });
+
+test('optional index marks are recessed into both end faces on the same radial ray',async()=>{
+  const {alignmentMarks}=await import('./alignment-mark.js');
+  const source={...config,bore:12,maleChamfer:.8,femaleChamfer:1.25};
+  const legacy=deriveCad(source);
+  const g=deriveCad({...source,alignmentMark:true});
+  assert.throws(()=>deriveCad({...config,wall:.5,alignmentMark:true}),/端面太窄/);
+  const mark=alignmentMarks(g);
+  const expected=Math.PI*(mark.diameter/2)**2*mark.depth;
+  for(const name of ['male','female']) {
+    const b=buildSolid(legacy,name), a=buildSolid(g,name);
+    assert.ok(Math.abs(measureVolume(b)-measureVolume(a)-expected)<.003);
+    const floor=a.faces.find(f=>f.geomType==='PLANE' && Math.abs(f.center.z-(g.length-mark.depth))<1e-5);
+    assert.ok(floor,'end-face recess floor exists');
+    assert.ok(Math.abs(floor.center.x-mark[name])<1e-5 && Math.abs(floor.center.y)<1e-5,'mark center lies on +X ray');
+    assert.match(await a.blobSTEP().text(),/MANIFOLD_SOLID_BREP/);
+    const mesh=meshInfo(await a.blobSTL({binary:true,tolerance:.025,angularTolerance:.18}).arrayBuffer());
+    assert.ok(Math.abs(mesh.zMax-g.length)<.002);
+    assert.equal(mesh.axisHits,0);
+    b.delete();a.delete();
+  }
+});

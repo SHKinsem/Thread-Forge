@@ -1,3 +1,4 @@
+import { alignmentMarks } from './alignment-mark.js';
 import { leadRadius } from './chamfer.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -29,7 +30,37 @@ function helicalGeometry(g,female,quality=144) {
     return base;
   }
   const outer=surface(false), inner=annular?surface(true):null;
+  const mark=g.alignmentMark ? alignmentMarks(g) : null;
+  function markedCap(row,z) {
+    const contour=[], bore=[], pocket=[], idx=[];
+    const point=index => new T.Vector2(pts[3*index],pts[3*index+1]);
+    for(let i=0;i<sides;i++) {
+      const n=outer+row*sides+i;contour.push(point(n));idx.push(n);
+    }
+    if(annular) for(let i=0;i<sides;i++) {
+      const n=inner+row*sides+(sides-1-i);bore.push(point(n));idx.push(n);
+    }
+    const n=28, x=mark[female?'female':'male'], r=mark.diameter/2;
+    const rim=pts.length/3;
+    for(let i=0;i<n;i++) {
+      const a=-TAU*i/n,v=new T.Vector2(x+r*Math.cos(a),r*Math.sin(a));
+      idx.push(pts.length/3);pocket.push(v);pts.push(v.x,v.y,z);
+    }
+    for(const tri of T.ShapeUtils.triangulateShape(contour,annular?[bore,pocket]:[pocket])) {
+      const [a,b,c]=tri.map(i=>idx[i]);
+      if((pts[3*b]-pts[3*a])*(pts[3*c+1]-pts[3*a+1])-(pts[3*b+1]-pts[3*a+1])*(pts[3*c]-pts[3*a])>0)faces.push(a,b,c);
+      else faces.push(a,c,b);
+    }
+    const floor=pts.length/3;
+    for(const v of pocket)pts.push(v.x,v.y,z-mark.depth);
+    const center=pts.length/3;pts.push(x,0,z-mark.depth);
+    for(let i=0;i<n;i++){
+      const j=(i+1)%n,a=rim+i,b=rim+j,c=floor+i,d=floor+j;
+      faces.push(a,c,d,a,d,b,center,d,c);
+    }
+  }
   for(const [z,row,isTop] of [[0,0,false],[g.length,rows,true]]){
+    if(isTop&&mark){markedCap(row,z);continue;}
     const center=pts.length/3;
     if(!annular)pts.push(0,0,z);
     for(let i=0;i<sides;i++){

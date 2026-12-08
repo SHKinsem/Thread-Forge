@@ -32,6 +32,9 @@
 #outer-lock{min-height:29px;padding:3px 7px;border:1px solid #53565c;border-radius:5px;color:var(--dim);font:inherit;white-space:nowrap}
 #outer-lock[aria-pressed=true]{color:var(--amber);border-color:var(--amber);background:#31291f}
 #wall[readonly]{color:var(--faint);cursor:default}
+.alignment-option{display:flex;gap:8px;align-items:center;min-height:28px;margin-top:8px;color:var(--dim);font-size:12px;cursor:pointer}
+.alignment-option input{accent-color:var(--amber);margin:0}
+.alignment-note{margin:0 0 4px;color:var(--faint);font-size:11px;line-height:1.5}
 .print-note{margin-top:6px}
 .print-risk{padding:0;background:none;border:0;border-radius:0}
 .print-risk.warn{padding:8px;background:#2c2520;border:1px solid #4b3c33;border-radius:6px}

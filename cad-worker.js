@@ -2,6 +2,7 @@ import {
   assembleWire, cast, draw, genericSweep, getOC, makeBSplineApproximation,
   makeCylinder, makeHelix, makeLine, makeThreePointArc, measureVolume, setOC,
 } from 'replicad';
+import { alignmentMarks, markError } from './alignment-mark.js';
 import { chamferError } from './chamfer.js';
 import openCascade from 'replicad-opencascadejs/src/replicad_single.js';
 
@@ -32,6 +33,8 @@ export function deriveCad(p) {
   }
   const leadError=chamferError({...p,bore});
   if(leadError) throw new RangeError(leadError.error);
+  const dotError=markError({...p,bore});
+  if(dotError) throw new RangeError(dotError);
   const crest = .2*pitch;
   const run = depth*Math.tan(flankDeg*Math.PI/180);
   const land = pitch-crest-2*run;
@@ -135,6 +138,22 @@ function trimLead(solid,g,female,c) {
   } finally { cutter?.delete();result?.delete(); }
 }
 
+function cutAlignmentMark(solid,g,piece) {
+  const marks=alignmentMarks(g);
+  const eps=.03, r=marks.diameter/2;
+  const cutter=makeCylinder(r,marks.depth+eps,[marks[piece],0,g.length-marks.depth]);
+  let cut;
+  try {
+    cut=solid.cut(cutter);
+    const out=oneValidSolid(cut);
+    const expected=Math.PI*r*r*marks.depth;
+    if (Math.abs(measureVolume(solid)-measureVolume(out)-expected)>Math.max(.002,expected*.015)) {
+      out.delete();throw new Error('未能生成完整对位凹点，未导出。');
+    }
+    return out;
+  } finally {cutter.delete();cut?.delete();}
+}
+
 export function buildSolid(g, part) {
   if (part !== 'male' && part !== 'female') throw new Error('请选择公件或母件。');
   const female = part === 'female';
@@ -179,9 +198,17 @@ export function buildSolid(g, part) {
       throw new Error('生成模型的体积与理论牙型不符，已停止导出。请调整牙型参数。');
     }
     const lead=(female?g.femaleChamfer:g.maleChamfer)??0;
-    if (!lead) return solid;
-    try { return trimLead(solid,g,female,lead); }
-    finally { solid.delete(); }
+    let finished=solid;
+    try {
+      if (lead) {
+        finished=trimLead(solid,g,female,lead);
+        solid.delete();
+      }
+      if(!g.alignmentMark) return finished;
+      const marked=cutAlignmentMark(finished,g,part);
+      finished.delete();
+      return marked;
+    } catch(error) { finished.delete();throw error; }
   } finally {
     for (const handle of [result,stock,bore]) handle?.delete();
   }
@@ -209,7 +236,7 @@ export function exportCad(params, format, part) {
       const holeLabel = piece === 'male' && g.bore > 0 ? `-B${g.bore}` : '';
       const lead=piece==='male'?g.maleChamfer:g.femaleChamfer;
       const leadLabel=lead?`-C${lead}`:'';
-      return {name:`${stem}-${label}-${descriptor}${holeLabel}${leadLabel}.${format}`,blob};
+      return {name:`${stem}-${label}-${descriptor}${holeLabel}${leadLabel}${g.alignmentMark?'-Mark':''}.${format}`,blob};
     } finally { solid.delete(); }
   });
 }

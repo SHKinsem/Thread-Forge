@@ -1,5 +1,6 @@
 import { normalizeConfig, importConfig, exportConfig, readStore, writeStore } from './presets.js';
 import { chamferKeys,chamferLabels,chamferMax,chamferError,clipProfile } from './chamfer.js';
+import { alignmentMarks, markError } from './alignment-mark.js';
 import { estimateStrength } from './strength.js';
 import { dimensions, dimValue, editDimension, fitLockedOuter, lockedDiameterRange } from './direct-dim.js';
 import { renderToothDetail } from './tooth-detail.js';
@@ -84,7 +85,7 @@ function rootWidth(g) { return .8 * g.pitch - 2 * g.depth * Math.tan(g.flankDeg 
 function readGeometry() {
   const g = readFields(geometryFields);
   if (g.error) return g;
-  return resolveGeometry(g);
+  return resolveGeometry({...g,alignmentMark:$('alignment-mark').checked});
 }
 function validateGeometry(g) {
   for(const [key,label,,min,max] of geometryFields) {
@@ -95,7 +96,8 @@ function validateGeometry(g) {
   if (rootWidth(g) < .02) return {error:'牙底平段须至少 0.02 mm。增大螺距、降低牙高或减小牙侧角。',keys:['pitch','depth','flankDeg']};
   if (g.length/g.pitch > 16) return {error:'当前最多支持 16 圈螺纹。缩短螺纹段或增大螺距。',keys:['length','pitch']};
   if (g.clearance >= g.depth) return {error:'径向间隙必须小于牙高，否则牙型不能啮合。',keys:['clearance','depth']};
-  return chamferError(g) ?? g;
+  const markIssue=markError(g);
+  return chamferError(g) ?? (markIssue ? {error:markIssue} : g);
 }
 function resolveGeometry(g) {
   const constrained = fitLockedOuter(g,lockedOuter,minWall,maxWall);
@@ -121,6 +123,10 @@ function renderGeometry() {
   $('geometry-error').textContent = next.error ? next.error + ' 剖视保留上一组有效参数。' : '';
   $('geometry-error').hidden = geometryValid;
   syncOuterLock();
+  const markNote=$('alignment-note');
+  const marks=geometryValid && geometry.alignmentMark ? alignmentMarks(geometry) : null;
+  markNote.hidden=!marks;
+  markNote.textContent=marks ? `Ø${marks.diameter.toFixed(1)} × 深 ${marks.depth.toFixed(1)} mm · 3D 查看` : '';
   $('diametric').textContent = geometryValid ? num(2 * geometry.clearance) : '—';
   syncExportButtons();
   renderMotion();
@@ -170,6 +176,7 @@ function renderPrint() {
   }
   const relief=(geometry.maleChamfer||0)+(geometry.femaleChamfer||0);
   const result = estimateStrength({...geometry,length:geometry.length-relief},p);
+  if(geometry.alignmentMark)result.warnings.push('对位凹点的局部应力未校核。');
   if(relief)result.warnings.push('完整牙长度已扣除入口倒角；未校核倒角局部强度。');
   const defaults = estimateStrength(geometry,{...p,axialStrength:undefined,shearStrength:undefined}).constants;
   if (defaults) {
@@ -523,6 +530,7 @@ $('scrub').addEventListener('input',event => {
 });
 for (const [key] of geometryFields) $(key).addEventListener('input',renderGeometry);
 for (const [key] of [...printFields,...overrides]) $(key).addEventListener('input',()=>{renderPrint();saveWorking();});
+$('alignment-mark').addEventListener('change',renderGeometry);
 $('material').addEventListener('change',()=>{renderPrint();saveWorking();});
 $('part').addEventListener('change',saveWorking);
 $('outer-lock').addEventListener('click',()=>{
@@ -533,6 +541,7 @@ $('outer-lock').addEventListener('click',()=>{
 });
 $('reset').addEventListener('click',() => {
   lockedOuter=null;
+  $('alignment-mark').checked=false;
   closeDimension(false);
   svgCameras.forEach(camera=>camera.reset());
   stopAnimation();
@@ -630,12 +639,14 @@ const presetSchema = Object.fromEntries(presetFields.map(([key,, ,min,max,step])
   optional:overrides.some(([k])=>k===key)
 }]));
 for (const key of chamferKeys) presetSchema[key].defaultValue=0;
+presetSchema.alignmentMark={options:[true,false],defaultValue:false};
 presetSchema.lockedOuter={nullable:true,min:7,max:194};
 for(const key of ['material','part']) presetSchema[key]={options:Array.from($(key).options, o=>o.value)};
 function readConfig() {
   return normalizeConfig(Object.fromEntries([
     ...presetFields.map(([key])=>{const el=$(key);return [key,key==='wall' && lockedOuter!==null ? geometry.wall : el.value===''?null:el.valueAsNumber/(Number(el.dataset.measureFactor)||1)];}),
     ['lockedOuter',lockedOuter],
+    ['alignmentMark',$('alignment-mark').checked],
     ...['material','part'].map(key=>[key,$(key).value])
   ]),presetSchema);
 }
@@ -666,6 +677,7 @@ function saveWorking() {
 function applyConfig(config) {
   verifyConfig(config);
   lockedOuter=config.lockedOuter;
+  $('alignment-mark').checked=config.alignmentMark;
   stopAnimation();
   closeDimension(false);
   progress=0;target=1;
