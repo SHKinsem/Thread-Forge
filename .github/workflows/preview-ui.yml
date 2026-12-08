@@ -1,0 +1,26 @@
+name: Thread Forge browser preview
+on:
+  push:
+    branches: [qa/thread-forge-display]
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build
+      - run: npm install --prefix /tmp/thread-forge-qa playwright@1.56.1
+      - run: /tmp/thread-forge-qa/node_modules/.bin/playwright install --with-deps chromium
+      - run: |
+          npm run preview -- --host 127.0.0.1 > /tmp/thread-forge-preview.log 2>&1 &
+          node tests/preview-ui.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: viewport-screenshots
+          path: qa-screenshots

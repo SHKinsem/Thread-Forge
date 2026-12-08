@@ -1,0 +1,34 @@
+const { chromium } = require('/tmp/thread-forge-qa/node_modules/playwright');
+const fs = require('node:fs/promises');
+(async () => {
+ const browser = await chromium.launch({args:['--enable-unsafe-swiftshader']});
+ try {
+  await fs.mkdir('qa-screenshots',{recursive:true});
+  for (const [width,height] of [[1440,900],[1024,768],[826,680],[390,840],[320,700]]) {
+   const page = await browser.newPage({ viewport:{width,height}, acceptDownloads:true });
+   const errors=[]; page.on('pageerror',e=>errors.push(e.message));
+   await page.goto('http://127.0.0.1:4173/Thread-Forge/',{waitUntil:'networkidle'});
+   await page.screenshot({path:'qa-screenshots/'+width+'.png',fullPage:true});
+   const metrics = await page.evaluate(()=>{
+    const selectors=['.topbar','.wordmark','#help-open','#presets-open','.workbench','.geometry','.drawing','.print','.drawing-head h2','.drawing-actions','.viewport','#section-svg','.readout','.motion','.exports','.export-controls','#part','#export-stl','#export-step'];
+    const view={w:innerWidth,h:innerHeight,sw:document.documentElement.scrollWidth,sh:document.documentElement.scrollHeight};
+    const rects=Object.fromEntries(selectors.map(s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();return [s,[r.x,r.y,r.width,r.height,e.clientWidth,e.scrollWidth].map(n=>Math.round(n))]}));
+    return {view,rects,svg:document.querySelector('#section-objects').childElementCount,part:[...document.querySelector('#part').options].map(o=>o.textContent), exportText:document.querySelector('.export-controls').innerText}
+   });
+   console.log(JSON.stringify({width,metrics,errors}));
+   if(width===1440){
+    await page.locator('#help-open').click(); await page.locator('#help-dialog[open]').waitFor(); await page.locator('#help-close').click();
+    await page.locator('#view-tooth').click(); await page.locator('#tooth-svg').waitFor();
+    await page.locator('#view-section').click(); await page.locator('#section-svg').waitFor();
+    await page.locator('#scrub').fill('250'); console.log('SCRUB',await page.locator('#travel').innerText());
+    await page.selectOption('#part','male');
+    for(const format of ['stl','step']){
+     const download=page.waitForEvent('download',{timeout:45000});
+     await page.locator('#export-'+format).click();
+     console.log('DOWNLOAD',format,(await download).suggestedFilename());
+    }
+   }
+   await page.close();
+  }
+ } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1});
